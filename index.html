@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fr">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#171126">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#171126"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/ghostgram.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icons/ghostgram.svg">
 <title>GhostGram — partage tes moments</title>
 <style>
 :root{color-scheme:dark;--bg:#100d19;--line:#392b4e;--text:#f7f2ff;--muted:#b9adc9;--pink:#ff5ca8;--violet:#9b78ff}
@@ -111,6 +111,7 @@ $('close-camera').addEventListener('click',stopCamera);
 $('take-photo').addEventListener('click',()=>{const video=$('camera-video');if(!video.videoWidth){message('camera-status','Attends que la caméra démarre.',true);return;}const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;canvas.getContext('2d').drawImage(video,0,0);canvas.toBlob(blob=>{if(!blob)return;selectedFile=new File([blob],'ghostgram-photo.jpg',{type:'image/jpeg'});$('media-file').value='';showPreview();message('camera-status','Photo prise ! Tu peux la publier ou la mettre en story.');},'image/jpeg',.9);});
 $('record-video').addEventListener('click',()=>{if(!cameraStream)return;if(!window.MediaRecorder){message('camera-status','Enregistrement vidéo non pris en charge par ce navigateur.',true);return;}if(recorder&&recorder.state==='recording'){recorder.stop();$('record-video').textContent='● Enregistrer une vidéo';return;}recordedChunks=[];const mime='video/webm';recorder=new MediaRecorder(cameraStream,{mimeType:mime});recorder.ondataavailable=e=>{if(e.data.size)recordedChunks.push(e.data);};recorder.onstop=()=>{const blob=new Blob(recordedChunks,{type:mime});selectedFile=new File([blob],'ghostgram-video.webm',{type:mime});$('media-file').value='';showPreview();message('camera-status','Vidéo enregistrée ! Tu peux la publier ou la mettre en story.');};recorder.start();$('record-video').textContent='■ Arrêter la vidéo';message('camera-status','Enregistrement en cours…');setTimeout(()=>{if(recorder&&recorder.state==='recording')recorder.stop();$('record-video').textContent='● Enregistrer une vidéo';},30000);});
 
+if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {})); }
 setupGoogleSignIn();
 (async()=>{try{const me=await api('/api/me');await showMember(me.user,{friendCount:me.friendCount,postCount:me.postCount});await loadStories();}catch{}})();
 </script></body></html>

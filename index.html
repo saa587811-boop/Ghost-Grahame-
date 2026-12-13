@@ -8,6 +8,14 @@
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0%,#302044 0,transparent 35%),var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
 .wrap{max-width:760px;margin:auto;padding:22px 16px 60px}.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:26px}.brand{font-size:25px;font-weight:800}.brand span{background:linear-gradient(90deg,var(--pink),var(--violet));background-clip:text;color:transparent}
 .pill{border:1px solid var(--line);border-radius:99px;padding:7px 12px;color:var(--muted);font-size:12px}.card{background:linear-gradient(145deg,#241c35f5,#191425f5);border:1px solid var(--line);border-radius:20px;padding:18px;margin:16px 0;box-shadow:0 12px 40px #0003}
+.trust-panel{border:1px solid #5b4778;background:linear-gradient(135deg,#241b36,#171126);border-radius:20px;padding:18px;margin:18px 0}
+.trust-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.trust-item{background:#ffffff08;border:1px solid #ffffff18;border-radius:14px;padding:12px}
+.trust-item strong{display:block;font-size:14px;margin:5px 0}
+.trust-item p{margin:0;color:var(--muted);font-size:12px}
+.trust-icon{font-size:22px}
+@media(max-width:420px){.trust-grid{grid-template-columns:1fr}}
+
 h1{font-size:clamp(28px,6vw,42px);line-height:1.08;margin:12px 0}.intro,.subtle{color:var(--muted)}label{display:block;color:var(--muted);font-size:13px;margin:0 0 7px}
 input,textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:#120f1c;color:var(--text);padding:12px 13px;font:inherit;outline:none}input:focus,textarea:focus{border-color:var(--violet)}textarea{min-height:100px;resize:vertical}.field{margin-bottom:13px}
 button{border:0;border-radius:12px;padding:11px 17px;color:white;font-weight:700;font-size:14px;background:linear-gradient(100deg,#e84f9c,#865fff);cursor:pointer}button:disabled{opacity:.55}.ghost-button{background:#ffffff12;border:1px solid #ffffff2b}
@@ -21,6 +29,17 @@ footer{text-align:center;color:#887d98;font-size:12px;margin-top:30px}[hidden]{d
 <body><main class="wrap">
 <header class="top"><div class="brand">👻 <span>GhostGram</span></div><div class="pill">TON ESPACE SOCIAL</div></header>
 <h1>Partage tes moments.</h1><p class="intro">Crée ton compte, retrouve tes amis et partage tes publications.</p>
+<section class="trust-panel" aria-labelledby="trust-title">
+<h2 id="trust-title" style="font-size:20px;margin:0">Ta vie privée compte.</h2>
+<p class="intro" style="margin:7px 0 0">GhostGram te donne des outils pour garder le contrôle de ton compte et de tes partages.</p>
+<div class="trust-grid">
+<div class="trust-item"><div class="trust-icon">🔐</div><strong>Mot de passe protégé</strong><p>Les mots de passe des comptes sont enregistrés sous forme de hachage sécurisé, pas en clair.</p></div>
+<div class="trust-item"><div class="trust-icon">🛡️</div><strong>Connexion protégée</strong><p>Sessions avec cookie HttpOnly et protections contre certaines attaques web.</p></div>
+<div class="trust-item"><div class="trust-icon">👥</div><strong>Profil privé au choix</strong><p>Active le mode privé pour limiter l’accès à ton profil et à tes publications aux amis acceptés.</p></div>
+<div class="trust-item"><div class="trust-icon">🚦</div><strong>Limitation des essais</strong><p>Les tentatives de connexion répétées sont limitées pour freiner les essais abusifs.</p></div>
+</div>
+<p class="small-note" style="margin:12px 0 0">Conseil : choisis un mot de passe unique et ne le partage jamais. La sécurité dépend aussi de la configuration HTTPS et de l’hébergement.</p>
+</section>
 <section class="card" id="auth-card">
 <h2 id="auth-title" style="font-size:20px;margin-top:0">Bienvenue sur GhostGram</h2>
 <form id="auth-form">

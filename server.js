@@ -63,8 +63,9 @@ function readBinary(req, limit) {
 function canSeeMedia(media, viewer) {
   const post = db.posts.find(p => p.mediaId === media.id);
   const story = db.stories.find(x => x.mediaId === media.id && x.expiresAt > Date.now());
+  const message = (db.messages || []).find(m => m.mediaId === media.id && viewer && (m.from === viewer.id || m.to === viewer.id));
   const owner = db.users.find(u => u.id === media.ownerId);
-  return !!owner && (!owner.private || (viewer && (viewer.id === media.ownerId || isFriend(viewer.id, media.ownerId)))) && (!!post || !!story || media.ownerId === (viewer && viewer.id));
+  return !!owner && (!owner.private || (viewer && (viewer.id === media.ownerId || isFriend(viewer.id, media.ownerId)))) && (!!post || !!story || !!message || media.ownerId === (viewer && viewer.id));
 }
 function clean(value, max) { return typeof value === 'string' ? value.trim().slice(0, max) : ''; }
 function publicUser(user) {
@@ -342,7 +343,7 @@ const server = http.createServer(async (req, res) => {
       const id=url.pathname.split('/')[3],call=db.calls.find(c=>c.id===id&&(c.callerId===me.id||c.calleeId===me.id)&&c.expiresAt>Date.now());
       if(!call)return json(res,404,{error:'Appel introuvable ou expiré.'});
       const after=Math.max(0,Number(url.searchParams.get('after'))||0);
-      return json(res,200,{signals:call.signals.slice(after),status:call.status});
+      return json(res,200,{signals:call.signals.slice(after).map(s=>({...s,fromUsername:db.users.find(u=>u.id===s.from)?.username||''})),status:call.status});
     }
     if (req.method === 'POST' && url.pathname.match(/^\/api\/calls\/[^/]+\/signals$/)) {
       if (!me) return json(res,401,{error:'Connexion obligatoire.'});

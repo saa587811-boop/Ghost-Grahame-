@@ -28,7 +28,7 @@ footer{text-align:center;color:#887d98;font-size:12px;margin-top:30px}[hidden]{d
 <div class="field"><label for="auth-password">Mot de passe (10 caractères minimum)</label><input id="auth-password" type="password" minlength="10" maxlength="200" autocomplete="current-password" required></div>
 <button id="auth-submit">Créer mon compte</button>
 <button type="button" class="ghost-button" id="auth-toggle">J’ai déjà un compte</button>
-<div class="status" id="auth-status" role="status" aria-live="polite"></div></form></section>
+<div class="status" id="auth-status" role="status" aria-live="polite"></div></form><div class="google-divider">ou</div><div id="google-signin" aria-label="Connexion avec Google"></div><div class="small-note" id="google-status" role="status" aria-live="polite"></div></section>
 <section id="member-area" hidden>
 <section class="card profile-card">
 <div class="profile-top"><strong>👻 Ma GhostGram Card</strong><span class="pill">MEMBER CARD</span></div>
@@ -54,6 +54,18 @@ footer{text-align:center;color:#887d98;font-size:12px;margin-top:30px}[hidden]{d
 const $=id=>document.getElementById(id);
 let loginMode=false,currentUser=null,currentStats={friendCount:0,postCount:0};
 async function api(path,options={}){const response=await fetch(path,{credentials:'same-origin',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}});const data=await response.json().catch(()=>({error:'Réponse serveur invalide.'}));if(!response.ok)throw new Error(data.error||'Une erreur est survenue.');return data;}
+async function setupGoogleSignIn(){
+ try{
+  const config=await api('/api/auth/google/config');
+  if(!config.enabled){$('google-status').textContent='Connexion Google : configuration Google Cloud à terminer.';return;}
+  const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;script.defer=true;
+  script.onload=()=>{google.accounts.id.initialize({client_id:config.clientId,callback:async response=>{
+   try{$('google-status').textContent='Connexion en cours…';const result=await api('/api/auth/google',{method:'POST',body:JSON.stringify({credential:response.credential})});const me=await api('/api/me');await showMember(me.user,{friendCount:me.friendCount,postCount:me.postCount});$('google-status').textContent='Connexion Google réussie.';}
+   catch(error){$('google-status').textContent=error.message;}
+  }});google.accounts.id.renderButton($('google-signin'),{theme:'filled_black',size:'large',shape:'pill',text:'continue_with',locale:'fr',width:280});};
+  script.onerror=()=>{$('google-status').textContent='Impossible de charger la connexion Google.';};document.head.append(script);
+ }catch(error){$('google-status').textContent='Connexion Google indisponible pour le moment.';}
+}
 function message(id,text,error=false){$(id).textContent=text;$(id).classList.toggle('error',error);}
 function renderPosts(posts){
  const feed=$('feed');feed.replaceChildren();feed.classList.toggle('video-feed',window.feedMode==='videos');
@@ -99,5 +111,6 @@ $('close-camera').addEventListener('click',stopCamera);
 $('take-photo').addEventListener('click',()=>{const video=$('camera-video');if(!video.videoWidth){message('camera-status','Attends que la caméra démarre.',true);return;}const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;canvas.getContext('2d').drawImage(video,0,0);canvas.toBlob(blob=>{if(!blob)return;selectedFile=new File([blob],'ghostgram-photo.jpg',{type:'image/jpeg'});$('media-file').value='';showPreview();message('camera-status','Photo prise ! Tu peux la publier ou la mettre en story.');},'image/jpeg',.9);});
 $('record-video').addEventListener('click',()=>{if(!cameraStream)return;if(!window.MediaRecorder){message('camera-status','Enregistrement vidéo non pris en charge par ce navigateur.',true);return;}if(recorder&&recorder.state==='recording'){recorder.stop();$('record-video').textContent='● Enregistrer une vidéo';return;}recordedChunks=[];const mime='video/webm';recorder=new MediaRecorder(cameraStream,{mimeType:mime});recorder.ondataavailable=e=>{if(e.data.size)recordedChunks.push(e.data);};recorder.onstop=()=>{const blob=new Blob(recordedChunks,{type:mime});selectedFile=new File([blob],'ghostgram-video.webm',{type:mime});$('media-file').value='';showPreview();message('camera-status','Vidéo enregistrée ! Tu peux la publier ou la mettre en story.');};recorder.start();$('record-video').textContent='■ Arrêter la vidéo';message('camera-status','Enregistrement en cours…');setTimeout(()=>{if(recorder&&recorder.state==='recording')recorder.stop();$('record-video').textContent='● Enregistrer une vidéo';},30000);});
 
+setupGoogleSignIn();
 (async()=>{try{const me=await api('/api/me');await showMember(me.user,{friendCount:me.friendCount,postCount:me.postCount});await loadStories();}catch{}})();
 </script></body></html>

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171126">
+  <title>GhostGram — partage tes moments</title>
+  <style>
+    :root{color-scheme:dark;--bg:#100d19;--panel:#1b1628;--panel2:#241c35;--line:#342946;--text:#f7f2ff;--muted:#b9adc9;--pink:#ff5ca8;--violet:#9b78ff}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0%,#302044 0,transparent 35%),var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+    .wrap{max-width:760px;margin:auto;padding:22px 16px 60px}.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:26px}
+    .brand{font-size:25px;font-weight:800;letter-spacing:-.7px}.brand span{background:linear-gradient(90deg,var(--pink),var(--violet));background-clip:text;color:transparent}
+    .pill{border:1px solid var(--line);border-radius:99px;padding:7px 12px;color:var(--muted);font-size:12px}
+    h1{font-size:clamp(28px,6vw,42px);line-height:1.08;margin:12px 0}.intro{color:var(--muted);margin:0 0 24px}
+    .card{background:linear-gradient(145deg,rgba(36,28,53,.96),rgba(25,20,37,.96));border:1px solid var(--line);border-radius:20px;padding:18px;margin:16px 0;box-shadow:0 12px 40px #0003}
+    label{display:block;color:var(--muted);font-size:13px;margin:0 0 7px}input,textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:#120f1c;color:var(--text);padding:12px 13px;font:inherit;outline:none}
+    input:focus,textarea:focus{border-color:var(--violet)}textarea{min-height:100px;resize:vertical}.field{margin-bottom:13px}
+    button{border:0;border-radius:12px;padding:11px 17px;color:white;font-weight:700;font-size:14px;background:linear-gradient(100deg,#e84f9c,#865fff);cursor:pointer}
+    button:disabled{opacity:.55;cursor:wait}.post-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}.avatar{width:39px;height:39px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#ff5ca8,#805cff);font-size:20px}
+    .author{font-weight:700}.date{font-size:12px;color:var(--muted)}.post-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 14px}.actions{display:flex;gap:16px;color:var(--muted);font-size:13px}
+    .empty{text-align:center;color:var(--muted);padding:28px 12px}.status{font-size:13px;color:var(--muted);min-height:20px;margin-top:8px}.error{color:#ff8ba8}
+    footer{text-align:center;color:#887d98;font-size:12px;margin-top:30px}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top"><div class="brand">👻 <span>GhostGram</span></div><div class="pill">TON ESPACE SOCIAL</div></header>
+    <h1>Partage tes moments.</h1>
+    <p class="intro">Un petit réseau pour rester connecté avec tes amis.</p>
+    <section class="card" aria-labelledby="composer-title">
+      <h2 id="composer-title" style="font-size:19px;margin:0 0 15px">Créer une publication</h2>
+      <form id="post-form">
+        <div class="field"><label for="author">Ton pseudo</label><input id="author" maxlength="32" placeholder="Ex. Alex" required></div>
+        <div class="field"><label for="content">Ton message</label><textarea id="content" maxlength="1000" placeholder="Quoi de neuf ?" required></textarea></div>
+        <button id="submit" type="submit">Publier ✨</button>
+        <div id="status" class="status" role="status" aria-live="polite"></div>
+      </form>
+    </section>
+    <section aria-labelledby="feed-title"><h2 id="feed-title" style="font-size:20px">Fil d’actualité</h2><div id="feed"><div class="empty">Chargement des publications…</div></div></section>
+    <footer>GhostGram · Partage avec respect et bienveillance.</footer>
+  </main>
+  <script>
+    const feed = document.querySelector('#feed');
+    const form = document.querySelector('#post-form');
+    const statusBox = document.querySelector('#status');
+    const submit = document.querySelector('#submit');
+    function safeText(tag, value, className) {
+      const el = document.createElement(tag);
+      if (className) el.className = className;
+      el.textContent = value;
+      return el;
+    }
+    function render(posts) {
+      feed.replaceChildren();
+      if (!posts.length) {
+        feed.append(safeText('div', 'Aucune publication pour le moment. Lance la conversation !', 'empty'));
+        return;
+      }
+      posts.forEach(post => {
+        const card = document.createElement('article'); card.className = 'card';
+        const head = document.createElement('div'); head.className = 'post-head';
+        head.append(safeText('div', '👤', 'avatar'));
+        const info = document.createElement('div');
+        info.append(safeText('div', post.author, 'author'));
+        const date = post.createdAt ? new Date(post.createdAt) : null;
+        info.append(safeText('div', date && !Number.isNaN(date.valueOf()) ? date.toLocaleString('fr-FR') : '', 'date'));
+        head.append(info);
+        card.append(head, safeText('p', post.content, 'post-text'));
+        const actions = document.createElement('div'); actions.className = 'actions';
+        actions.append(safeText('span', '💬 Publication'));
+        card.append(actions); feed.append(card);
+      });
+    }
+    async function loadPosts() {
+      try {
+        const response = await fetch('/api/posts');
+        if (!response.ok) throw new Error('Serveur indisponible');
+        const data = await response.json(); render(Array.isArray(data.posts) ? data.posts : []);
+      } catch (error) {
+        feed.replaceChildren(safeText('div', 'Impossible de charger les publications. Vérifie que le serveur est démarré.', 'empty'));
+      }
+    }
+    form.addEventListener('submit', async event => {
+      event.preventDefault(); statusBox.textContent = ''; statusBox.className = 'status';
+      submit.disabled = true;
+      try {
+        const response = await fetch('/api/posts', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({author:document.querySelector('#author').value,content:document.querySelector('#content').value})});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Publication impossible');
+        document.querySelector('#content').value = ''; statusBox.textContent = 'Publication envoyée !';
+        render(data.posts || []); 
+      } catch (error) { statusBox.textContent = error.message; statusBox.classList.add('error'); }
+      finally { submit.disabled = false; }
+    });
+    loadPosts();
+  </script>
+</body>
+</html>

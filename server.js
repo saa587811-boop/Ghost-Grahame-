@@ -17,11 +17,11 @@ const MEDIA_DIR = path.join(DATA_DIR, 'media');
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const sessions = new Map();
 const authAttempts = new Map();
-let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [] };
+let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], messages: [], notifications: [], blocks: [], reports: [] };
 
 try {
   const saved = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], ...saved };
+  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], messages: [], notifications: [], blocks: [], reports: [], ...saved };
 } catch (error) {
   if (error.code !== 'ENOENT') console.error('Lecture des données impossible:', error.message);
 }
@@ -111,6 +111,13 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; img-src 'self' data: https://api.qrserver.com https://*.googleusercontent.com; connect-src 'self' https://accounts.google.com; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
   res.setHeader('Cache-Control', 'no-store');
   const url = new URL(req.url, 'http://localhost');
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && url.pathname.startsWith('/api/')) {
+    const source = req.headers.origin || req.headers.referer;
+    if (source) {
+      try { if (new URL(source).host !== req.headers.host) return json(res, 403, { error: 'Origine de requête refusée.' }); }
+      catch { return json(res, 403, { error: 'Origine de requête invalide.' }); }
+    }
+  }
   const me = getSession(req);
   try {
     if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, service: 'GhostGram' });
@@ -224,6 +231,60 @@ const server = http.createServer(async (req, res) => {
       if (!me.friends.includes(from.id)) me.friends.push(from.id);
       if (!from.friends.includes(me.id)) from.friends.push(me.id);
       saveDb(); return json(res, 200, { message: 'Demande acceptée.' });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/messages') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const peerName = clean(url.searchParams.get('with'), 24).toLowerCase();
+      const peer = db.users.find(u => u.username.toLowerCase() === peerName);
+      if (!peer || (!isFriend(me.id, peer.id) && peer.id !== me.id)) return json(res, 403, { error: 'Les messages sont réservés aux amis confirmés.' });
+      if (db.blocks.some(b => (b.ownerId === me.id && b.blockedId === peer.id) || (b.ownerId === peer.id && b.blockedId === me.id))) return json(res, 403, { error: 'Cette conversation est indisponible.' });
+      db.messages = db.messages.filter(m => !m.expiresAt || m.expiresAt > Date.now());
+      const messages = db.messages.filter(m => (m.from === me.id && m.to === peer.id) || (m.from === peer.id && m.to === me.id))
+        .map(m => ({ id: m.id, from: db.users.find(u => u.id === m.from)?.username || 'Membre', to: db.users.find(u => u.id === m.to)?.username || 'Membre', content: m.content, createdAt: m.createdAt, expiresAt: m.expiresAt }));
+      return json(res, 200, { messages });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/messages') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const data = await readBody(req), peerName = clean(data.to, 24).toLowerCase(), content = clean(data.content, 1000);
+      const peer = db.users.find(u => u.username.toLowerCase() === peerName);
+      if (!peer || peer.id === me.id || !isFriend(me.id, peer.id)) return json(res, 403, { error: 'Tu peux écrire uniquement à un ami confirmé.' });
+      if (db.blocks.some(b => (b.ownerId === me.id && b.blockedId === peer.id) || (b.ownerId === peer.id && b.blockedId === me.id))) return json(res, 403, { error: 'Cette personne ne peut pas recevoir tes messages.' });
+      if (!content) return json(res, 400, { error: 'Écris un message avant de l’envoyer.' });
+      const ttl = [0, 86400000, 604800000].includes(Number(data.ttl)) ? Number(data.ttl) : 0;
+      const item = { id: crypto.randomUUID(), from: me.id, to: peer.id, content, createdAt: new Date().toISOString(), expiresAt: ttl ? Date.now() + ttl : null };
+      db.messages.push(item);
+      db.notifications.push({ id: crypto.randomUUID(), userId: peer.id, type: 'message', text: 'Nouveau message de ' + me.username, createdAt: new Date().toISOString(), read: false });
+      if (db.messages.length > 5000) db.messages = db.messages.slice(-5000);
+      if (db.notifications.length > 5000) db.notifications = db.notifications.slice(-5000);
+      saveDb();
+      return json(res, 201, { message: { id: item.id, from: me.username, to: peer.username, content: item.content, createdAt: item.createdAt, expiresAt: item.expiresAt } });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/notifications') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const items = db.notifications.filter(n => n.userId === me.id).slice(-50).reverse();
+      return json(res, 200, { notifications: items });
+    }
+    if (req.method === 'POST' && url.pathname.startsWith('/api/blocks/')) {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const username = decodeURIComponent(url.pathname.slice('/api/blocks/'.length)).toLowerCase();
+      const target = db.users.find(u => u.username.toLowerCase() === username);
+      if (!target || target.id === me.id) return json(res, 404, { error: 'Membre introuvable.' });
+      if (!db.blocks.some(b => b.ownerId === me.id && b.blockedId === target.id)) db.blocks.push({ ownerId: me.id, blockedId: target.id, createdAt: new Date().toISOString() });
+      me.friends = me.friends.filter(id => id !== target.id);
+      target.friends = target.friends.filter(id => id !== me.id);
+      db.requests = db.requests.filter(r => !((r.from === me.id && r.to === target.id) || (r.from === target.id && r.to === me.id)));
+      saveDb();
+      return json(res, 200, { message: target.username + ' a été bloqué.' });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/reports') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const data = await readBody(req), targetName = clean(data.username, 24).toLowerCase(), reason = clean(data.reason, 300);
+      const target = db.users.find(u => u.username.toLowerCase() === targetName);
+      if (!target || target.id === me.id) return json(res, 404, { error: 'Membre introuvable.' });
+      if (!reason) return json(res, 400, { error: 'Indique brièvement le motif du signalement.' });
+      db.reports.push({ id: crypto.randomUUID(), reporterId: me.id, reportedId: target.id, reason, createdAt: new Date().toISOString(), status: 'pending' });
+      saveDb();
+      return json(res, 201, { message: 'Signalement transmis. Merci de nous aider à protéger GhostGram.' });
     }
     if (req.method === 'POST' && url.pathname === '/api/media') {
       if (!me) return json(res, 401, { error: 'Connecte-toi pour envoyer une photo ou vidéo.' });

@@ -74,6 +74,12 @@ function publicUser(user) {
 function isFriend(a, b) {
   return db.users.some(u => u.id === a && u.friends.includes(b));
 }
+function distanceKm(lat1, lon1, lat2, lon2) {
+  const toRad = value => value * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
 function getSession(req) {
   const cookies = Object.fromEntries((req.headers.cookie || '').split(';').map(v => v.trim().split('=').map(decodeURIComponent)).filter(v => v.length === 2));
   const sid = cookies.ghostgram_session;
@@ -294,16 +300,42 @@ const server = http.createServer(async (req, res) => {
       return json(res,200,{messages:db.voiceMessages.filter(m=>(m.from===me.id&&m.to===peer.id)||(m.from===peer.id&&m.to===me.id)).map(m=>({id:m.id,from:db.users.find(u=>u.id===m.from)?.username||'Membre',mediaUrl:'/media/'+m.mediaId,createdAt:m.createdAt}))});
     }
     if (req.method === 'POST' && url.pathname === '/api/v3/calls/signal') {
-      if(!me)return json(res,401,{error:'Connexion obligatoire.'});
-      const d=await readBody(req),peer=db.users.find(u=>u.username.toLowerCase()===clean(d.to,24).toLowerCase()),sig=d.signal;
-      if(!peer||peer.id===me.id||!isFriend(me.id,peer.id))return json(res,403,{error:'Appels réservés aux amis confirmés.'});
-      if(!sig||!['offer','answer','candidate','hangup'].includes(sig.type)||JSON.stringify(sig).length>12000)return json(res,400,{error:'Signal invalide.'});
-      db.callSignals=db.callSignals.filter(x=>x.createdAt>Date.now()-120000);db.callSignals.push({id:crypto.randomUUID(),from:me.id,to:peer.id,signal:sig,createdAt:Date.now()});saveDb();return json(res,201,{ok:true});
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const d = await readBody(req);
+      const peer = db.users.find(u => u.username.toLowerCase() === clean(d.to, 24).toLowerCase());
+      const sig = d.signal;
+      if (!peer || peer.id === me.id || !isFriend(me.id, peer.id)) return json(res, 403, { error: 'Appels réservés aux amis confirmés.' });
+      if (!sig || !['offer', 'answer', 'candidate', 'hangup'].includes(sig.type) || JSON.stringify(sig).length > 12000) {
+        return json(res, 400, { error: 'Signal invalide.' });
+      }
+      if (['offer', 'answer'].includes(sig.type) && (typeof sig.sdp !== 'string' || sig.sdp.length > 10000)) {
+        return json(res, 400, { error: 'Description d’appel invalide.' });
+      }
+      if (sig.type === 'candidate' && (!sig.candidate || typeof sig.candidate.candidate !== 'string' || sig.candidate.candidate.length > 2048)) {
+        return json(res, 400, { error: 'Candidat réseau invalide.' });
+      }
+      const now = Date.now();
+      db.callSignals = db.callSignals.filter(x => x.createdAt > now - 120000);
+      if (db.callSignals.filter(x => x.from === me.id).length >= 30) return json(res, 429, { error: 'Trop de signaux d’appel. Réessaie dans un instant.' });
+      if (db.callSignals.length >= 5000) db.callSignals = db.callSignals.slice(-4000);
+      db.callSignals.push({ id: crypto.randomUUID(), from: me.id, to: peer.id, signal: sig, createdAt: now });
+      saveDb();
+      return json(res, 201, { ok: true });
     }
     if (req.method === 'GET' && url.pathname === '/api/v3/calls/signals') {
-      if(!me)return json(res,401,{error:'Connexion obligatoire.'});
-      const items=db.callSignals.filter(x=>x.to===me.id).map(x=>({id:x.id,from:db.users.find(u=>u.id===x.from)?.username||'Membre',signal:x.signal}));
-      db.callSignals=db.callSignals.filter(x=>x.to!==me.id);if(items.length)saveDb();return json(res,200,{signals:items});
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const now = Date.now();
+      db.callSignals = db.callSignals.filter(x => x.createdAt > now - 120000);
+      const pending = db.callSignals.filter(x => x.to === me.id).slice(0, 50);
+      const items = pending.filter(x => isFriend(me.id, x.from)).map(x => ({
+        id: x.id,
+        from: db.users.find(u => u.id === x.from)?.username || 'Membre',
+        signal: x.signal
+      }));
+      const consumed = new Set(pending.map(x => x.id));
+      db.callSignals = db.callSignals.filter(x => !consumed.has(x.id));
+      if (pending.length) saveDb();
+      return json(res, 200, { signals: items });
     }
     if (req.method === 'POST' && url.pathname === '/api/v3/albums') {
       if(!me)return json(res,401,{error:'Connexion obligatoire.'});
@@ -316,10 +348,19 @@ const server = http.createServer(async (req, res) => {
       return json(res,200,{albums:db.albums.filter(a=>a.ownerId===me.id).map(a=>({id:a.id,name:a.name,count:a.mediaIds.length,private:true,media:a.mediaIds.map(id=>db.media.find(m=>m.id===id)).filter(Boolean).map(m=>({url:'/media/'+m.id,type:m.type}))}))});
     }
     if (req.method === 'GET' && url.pathname === '/api/v3/discover') {
-      const lat=Number(url.searchParams.get('lat')),lon=Number(url.searchParams.get('lon'));
-      if(!Number.isFinite(lat)||Math.abs(lat)>90||!Number.isFinite(lon)||Math.abs(lon)>180)return json(res,400,{error:'Position invalide.'});
-      const posts=db.posts.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&(!db.users.find(u=>u.id===p.userId)?.private||(me&&isFriend(me.id,p.userId)))).map(p=>({id:p.id,author:p.author,content:p.content,lat:p.lat,lon:p.lon}));
-      return json(res,200,{posts});
+      if (!me) return json(res, 401, { error: 'Connecte-toi pour découvrir les publications proches.' });
+      const lat = Number(url.searchParams.get('lat'));
+      const lon = Number(url.searchParams.get('lon'));
+      if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) {
+        return json(res, 400, { error: 'Position invalide.' });
+      }
+      const posts = db.posts.filter(post => {
+        if (!Number.isFinite(post.lat) || !Number.isFinite(post.lon)) return false;
+        const owner = db.users.find(user => user.id === post.userId);
+        if (!owner || (owner.private && owner.id !== me.id && !isFriend(me.id, owner.id))) return false;
+        return distanceKm(lat, lon, post.lat, post.lon) <= 25;
+      }).map(post => ({ id: post.id, author: post.author, content: post.content, lat: post.lat, lon: post.lon }));
+      return json(res, 200, { posts });
     }
     if (req.method === 'POST' && url.pathname === '/api/v3/translate') {
       const d=await readBody(req),value=clean(d.text,4000),target=clean(d.target,12),endpoint=process.env.LIBRETRANSLATE_URL;

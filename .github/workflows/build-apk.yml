@@ -6,7 +6,7 @@ on:
     branches: [main, ghostgram-v1-improvements]
     paths:
       - 'package.json'
-      - 'capacitor.config.ts'
+      - 'capacitor.config.json'
       - '.github/workflows/build-apk.yml'
 
 permissions:

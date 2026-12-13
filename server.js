@@ -63,8 +63,9 @@ function readBinary(req, limit) {
 function canSeeMedia(media, viewer) {
   const post = db.posts.find(p => p.mediaId === media.id);
   const story = db.stories.find(x => x.mediaId === media.id && x.expiresAt > Date.now());
+  const voice = db.voiceMessages.some(x => x.mediaId === media.id && viewer && (x.from === viewer.id || x.to === viewer.id));
   const owner = db.users.find(u => u.id === media.ownerId);
-  return !!owner && (!owner.private || (viewer && (viewer.id === media.ownerId || isFriend(viewer.id, media.ownerId)))) && (!!post || !!story || media.ownerId === (viewer && viewer.id));
+  return !!owner && (!owner.private || (viewer && (viewer.id === media.ownerId || isFriend(viewer.id, media.ownerId)))) && (!!post || !!story || !!voice || media.ownerId === (viewer && viewer.id));
 }
 function clean(value, max) { return typeof value === 'string' ? value.trim().slice(0, max) : ''; }
 function publicUser(user) {
@@ -239,6 +240,19 @@ const server = http.createServer(async (req, res) => {
     }
 
     // GhostGram V3 APIs
+
+    if (req.method === 'GET' && url.pathname === '/api/v3/communities') {
+      if (!me) return json(res,401,{error:'Connexion obligatoire.'});
+      return json(res,200,{communities:db.groups.map(g=>({id:g.id,name:g.name,description:g.description,members:g.members.length,joined:g.members.includes(me.id)}))});
+    }
+    if (req.method === 'POST' && url.pathname.match(/^\/api\/v3\/groups\/[^/]+\/join$/)) {
+      if (!me) return json(res,401,{error:'Connexion obligatoire.'});
+      const id=url.pathname.split('/')[4],g=db.groups.find(x=>x.id===id);
+      if(!g)return json(res,404,{error:'Communauté introuvable.'});
+      if(!g.members.includes(me.id))g.members.push(me.id);
+      saveDb();return json(res,200,{message:'Tu as rejoint la communauté.'});
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/v3/groups') {
       if (!me) return json(res,401,{error:'Connexion obligatoire.'});
       const d=await readBody(req), name=clean(d.name,48), description=clean(d.description,240);
@@ -311,7 +325,7 @@ const server = http.createServer(async (req, res) => {
       const d=await readBody(req),value=clean(d.text,4000),target=clean(d.target,12),endpoint=process.env.LIBRETRANSLATE_URL;
       if(!value||!/^[a-z]{2,3}(-[A-Z]{2})?$/.test(target))return json(res,400,{error:'Texte ou langue cible invalide.'});
       if(!endpoint)return json(res,503,{error:'Traduction indisponible : configure LIBRETRANSLATE_URL sur Render.'});
-      const response=await fetch(endpoint.replace(/\/$/,'')+'/translate',{method:'POST',headers:{'Content-Type':'application/json',...(process.env.LIBRETRANSLATE_API_KEY?{'Authorization':'Bearer '+process.env.LIBRETRANSLATE_API_KEY}:{})},body:JSON.stringify({q:value,source:'auto',target,format:'text'})});
+      const response=await fetch(endpoint.replace(/\/$/,'')+'/translate',{method:'POST',headers:{'Content-Type':'application/json',...(process.env.LIBRETRANSLATE_API_KEY?{'Authorization':'Bearer '+process.env.LIBRETRANSLATE_API_KEY}:{})},body:JSON.stringify({q:value,source:'auto',target,format:'text',...(process.env.LIBRETRANSLATE_API_KEY?{api_key:process.env.LIBRETRANSLATE_API_KEY}:{})})});
       if(!response.ok)return json(res,502,{error:'Service de traduction temporairement indisponible.'});
       const result=await response.json();return json(res,200,{translatedText:clean(result.translatedText,5000)});
     }

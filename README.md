@@ -35,6 +35,17 @@ Ouvre ensuite l'adresse locale indiquée par le serveur.
 - Utiliser un stockage persistant pour les données et médias en production. Ne pas considérer le stockage local éphémère d'un hébergeur comme une sauvegarde.
 - Ne jamais publier de secrets, mots de passe ou clés API dans le dépôt GitHub.
 
+## Améliorations V1
+
+- Correction d'un défaut CSS qui empêchait une partie du style du logo de s'appliquer correctement.
+- Meilleur indicateur de focus clavier pour rendre les commandes plus accessibles.
+- Vérification de l'origine des requêtes qui modifient les données, afin de réduire le risque de CSRF.
+- Renouvellement du cache du service worker pour que les appareils récupèrent la nouvelle interface.
+
+## Vérification
+
+Le dépôt inclut une vérification automatique de syntaxe Node.js pour le serveur et le service worker via GitHub Actions.
+
 ## État
 
 Version de présentation : **1.0.0**. Cette documentation décrit les fonctionnalités de l'interface actuelle ; elle ne constitue pas une certification de sécurité ni une confirmation de déploiement en production.

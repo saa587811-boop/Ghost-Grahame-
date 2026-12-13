@@ -1,77 +1,213 @@
-// GhostGram — serveur Node.js sans dépendance externe
-// Lancer avec : npm start
+// GhostGram — comptes, profils, amis et publications persistants (Node.js 18+)
+'use strict';
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = __dirname;
-const MAX_BODY = 16 * 1024;
-const posts = [];
+const DATA_FILE = path.join(ROOT, 'ghostgram-data.json');
+const MAX_BODY = 20 * 1024;
+const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+const sessions = new Map();
+const authAttempts = new Map();
+let db = { users: [], posts: [], requests: [] };
 
-const server = http.createServer((req, res) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'");
-  res.setHeader('Cache-Control', 'no-store');
-
-  const url = new URL(req.url, 'http://localhost');
-
-  if (req.method === 'GET' && url.pathname === '/api/health') {
-    return sendJson(res, 200, { ok: true, service: 'GhostGram' });
-  }
-  if (req.method === 'GET' && url.pathname === '/api/posts') {
-    return sendJson(res, 200, { posts: posts.slice(0, 100) });
-  }
-  if (req.method === 'POST' && url.pathname === '/api/posts') {
-    if (!req.headers['content-type'] || !req.headers['content-type'].includes('application/json')) {
-      return sendJson(res, 415, { error: 'Le format doit être JSON.' });
-    }
+try {
+  const saved = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = saved;
+} catch (error) {
+  if (error.code !== 'ENOENT') console.error('Lecture des données impossible:', error.message);
+}
+function saveDb() {
+  const temp = DATA_FILE + '.tmp';
+  fs.writeFileSync(temp, JSON.stringify(db), { mode: 0o600 });
+  fs.renameSync(temp, DATA_FILE);
+}
+function json(res, status, value, headers = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+  res.end(JSON.stringify(value));
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
     let body = '';
     req.on('data', chunk => {
       body += chunk;
       if (Buffer.byteLength(body) > MAX_BODY) {
-        sendJson(res, 413, { error: 'Publication trop volumineuse.' });
+        reject(Object.assign(new Error('Requête trop volumineuse.'), { status: 413 }));
         req.destroy();
       }
     });
     req.on('end', () => {
-      let data;
-      try { data = JSON.parse(body); } catch { return sendJson(res, 400, { error: 'JSON invalide.' }); }
-      const author = typeof data.author === 'string' ? data.author.trim().slice(0, 32) : '';
-      const content = typeof data.content === 'string' ? data.content.trim().slice(0, 1000) : '';
-      if (!author || !content) return sendJson(res, 400, { error: 'Le pseudo et le message sont obligatoires.' });
-      posts.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), author, content, createdAt: new Date().toISOString() });
-      if (posts.length > 100) posts.length = 100;
-      return sendJson(res, 201, { posts: posts.slice(0, 100) });
+      try { resolve(body ? JSON.parse(body) : {}); }
+      catch { reject(Object.assign(new Error('JSON invalide.'), { status: 400 })); }
     });
-    return;
-  }
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    return sendJson(res, 405, { error: 'Méthode non autorisée.' });
-  }
-
-  const requested = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
-  const filePath = path.resolve(ROOT, '.' + requested);
-  if (!filePath.startsWith(ROOT + path.sep)) return sendJson(res, 403, { error: 'Accès interdit.' });
-  fs.readFile(filePath, (error, content) => {
-    if (error) return sendJson(res, 404, { error: 'Page introuvable.' });
-    const ext = path.extname(filePath);
-    const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
-    res.statusCode = 200;
-    res.setHeader('Content-Type', types[ext] || 'application/octet-stream');
-    if (req.method === 'HEAD') return res.end();
-    res.end(content);
+    req.on('error', reject);
   });
-});
-
-function sendJson(res, status, value) {
-  res.statusCode = status;
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.end(JSON.stringify(value));
+}
+function clean(value, max) { return typeof value === 'string' ? value.trim().slice(0, max) : ''; }
+function publicUser(user) {
+  return { username: user.username, bio: user.bio, avatar: user.avatar, private: user.private, createdAt: user.createdAt };
+}
+function isFriend(a, b) {
+  return db.users.some(u => u.id === a && u.friends.includes(b));
+}
+function getSession(req) {
+  const cookies = Object.fromEntries((req.headers.cookie || '').split(';').map(v => v.trim().split('=').map(decodeURIComponent)).filter(v => v.length === 2));
+  const sid = cookies.ghostgram_session;
+  const session = sid && sessions.get(sid);
+  if (!session || session.expires < Date.now()) {
+    if (sid) sessions.delete(sid);
+    return null;
+  }
+  session.expires = Date.now() + SESSION_MS;
+  return db.users.find(u => u.id === session.userId) || null;
+}
+function sessionCookie(sid, maxAge) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  return 'ghostgram_session=' + encodeURIComponent(sid) + '; HttpOnly; SameSite=Lax; Path=/; Max-Age=' + maxAge + secure;
+}
+function issueSession(user, res) {
+  const sid = crypto.randomBytes(32).toString('hex');
+  sessions.set(sid, { userId: user.id, expires: Date.now() + SESSION_MS });
+  res.setHeader('Set-Cookie', sessionCookie(sid, SESSION_MS / 1000));
+}
+function passwordHash(password, salt) {
+  return crypto.scryptSync(password, salt, 64).toString('hex');
+}
+function limited(ip) {
+  const entry = authAttempts.get(ip) || { count: 0, reset: Date.now() + 15 * 60 * 1000 };
+  if (entry.reset < Date.now()) { entry.count = 0; entry.reset = Date.now() + 15 * 60 * 1000; }
+  entry.count++;
+  authAttempts.set(ip, entry);
+  return entry.count > 12;
 }
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log('GhostGram prêt sur le port ' + PORT);
+const server = http.createServer(async (req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: https://api.qrserver.com; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+  res.setHeader('Cache-Control', 'no-store');
+  const url = new URL(req.url, 'http://localhost');
+  const me = getSession(req);
+  try {
+    if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, service: 'GhostGram' });
+
+    if (req.method === 'POST' && (url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login')) {
+      const ip = req.socket.remoteAddress || 'unknown';
+      if (limited(ip)) return json(res, 429, { error: 'Trop de tentatives. Réessaie dans 15 minutes.' });
+      const data = await readBody(req);
+      const username = clean(data.username, 24);
+      const password = typeof data.password === 'string' ? data.password : '';
+      if (!/^[a-zA-Z0-9_]{3,24}$/.test(username)) return json(res, 400, { error: 'Le pseudo doit contenir 3 à 24 lettres, chiffres ou _.' });
+      if (password.length < 10 || password.length > 200) return json(res, 400, { error: 'Le mot de passe doit contenir au moins 10 caractères.' });
+      let user = db.users.find(u => u.username.toLowerCase() === username.toLowerCase());
+      if (url.pathname.endsWith('/register')) {
+        if (user) return json(res, 409, { error: 'Ce pseudo est déjà utilisé.' });
+        const salt = crypto.randomBytes(16).toString('hex');
+        user = { id: crypto.randomUUID(), username, salt, passwordHash: passwordHash(password, salt), bio: 'Nouveau membre GhostGram', avatar: '👤', private: false, friends: [], createdAt: new Date().toISOString() };
+        db.users.push(user); saveDb();
+      } else {
+        if (!user || !crypto.timingSafeEqual(Buffer.from(passwordHash(password, user.salt), 'hex'), Buffer.from(user.passwordHash, 'hex'))) {
+          return json(res, 401, { error: 'Pseudo ou mot de passe incorrect.' });
+        }
+      }
+      issueSession(user, res);
+      return json(res, 200, { user: publicUser(user) });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
+      const sid = (req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('ghostgram_session='));
+      if (sid) sessions.delete(decodeURIComponent(sid.slice('ghostgram_session='.length)));
+      return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie('', 0) });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/me') {
+      if (!me) return json(res, 401, { error: 'Connecte-toi pour continuer.' });
+      return json(res, 200, { user: publicUser(me), friendCount: me.friends.length, postCount: db.posts.filter(p => p.userId === me.id).length });
+    }
+    if (req.method === 'PUT' && url.pathname === '/api/me/profile') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const data = await readBody(req);
+      const bio = clean(data.bio, 90);
+      const avatar = clean(data.avatar, 8) || '👤';
+      if (typeof data.private !== 'boolean') return json(res, 400, { error: 'Réglage de confidentialité invalide.' });
+      me.bio = bio; me.avatar = avatar; me.private = data.private; saveDb();
+      return json(res, 200, { user: publicUser(me) });
+    }
+    if (req.method === 'GET' && url.pathname.startsWith('/api/users/')) {
+      const username = decodeURIComponent(url.pathname.slice('/api/users/'.length));
+      const user = db.users.find(u => u.username.toLowerCase() === username.toLowerCase());
+      if (!user) return json(res, 404, { error: 'Membre introuvable.' });
+      const allowed = !user.private || (me && (me.id === user.id || isFriend(me.id, user.id)));
+      if (!allowed) return json(res, 403, { error: 'Ce profil est privé. Envoie une demande d’ami.' });
+      return json(res, 200, { user: publicUser(user), friendCount: user.friends.length, postCount: db.posts.filter(p => p.userId === user.id).length });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/friends/request') {
+      if (!me) return json(res, 401, { error: 'Connecte-toi pour ajouter un ami.' });
+      const data = await readBody(req), targetName = clean(data.username, 24);
+      const target = db.users.find(u => u.username.toLowerCase() === targetName.toLowerCase());
+      if (!target) return json(res, 404, { error: 'Aucun membre trouvé avec ce pseudo.' });
+      if (target.id === me.id) return json(res, 400, { error: 'Tu ne peux pas t’ajouter toi-même.' });
+      if (isFriend(me.id, target.id)) return json(res, 409, { error: 'Vous êtes déjà amis.' });
+      const exists = db.requests.some(r => r.from === me.id && r.to === target.id);
+      if (exists) return json(res, 409, { error: 'Demande déjà envoyée.' });
+      const reverse = db.requests.find(r => r.from === target.id && r.to === me.id);
+      if (reverse) {
+        db.requests = db.requests.filter(r => r !== reverse);
+        me.friends.push(target.id); target.friends.push(me.id); saveDb();
+        return json(res, 200, { message: 'Vous êtes maintenant amis.' });
+      }
+      db.requests.push({ from: me.id, to: target.id, createdAt: new Date().toISOString() }); saveDb();
+      return json(res, 201, { message: 'Demande d’ami envoyée.' });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/friends') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const friends = me.friends.map(id => db.users.find(u => u.id === id)).filter(Boolean).map(publicUser);
+      const incoming = db.requests.filter(r => r.to === me.id).map(r => ({ username: db.users.find(u => u.id === r.from)?.username, createdAt: r.createdAt }));
+      return json(res, 200, { friends, incoming });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/friends/accept') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const data = await readBody(req), from = db.users.find(u => u.username.toLowerCase() === clean(data.username,24).toLowerCase());
+      const request = from && db.requests.find(r => r.from === from.id && r.to === me.id);
+      if (!request) return json(res, 404, { error: 'Demande introuvable.' });
+      db.requests = db.requests.filter(r => r !== request);
+      if (!me.friends.includes(from.id)) me.friends.push(from.id);
+      if (!from.friends.includes(me.id)) from.friends.push(me.id);
+      saveDb(); return json(res, 200, { message: 'Demande acceptée.' });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/posts') {
+      const visible = db.posts.filter(p => {
+        const owner = db.users.find(u => u.id === p.userId);
+        return owner && (!owner.private || (me && (me.id === owner.id || isFriend(me.id, owner.id))));
+      }).slice(0, 100).map(p => ({ author: p.author, content: p.content, createdAt: p.createdAt }));
+      return json(res, 200, { posts: visible });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/posts') {
+      if (!me) return json(res, 401, { error: 'Connecte-toi pour publier.' });
+      const data = await readBody(req), content = clean(data.content, 1000);
+      if (!content) return json(res, 400, { error: 'Écris un message avant de publier.' });
+      db.posts.unshift({ id: crypto.randomUUID(), userId: me.id, author: me.username, content, createdAt: new Date().toISOString() });
+      if (db.posts.length > 500) db.posts.length = 500;
+      saveDb();
+      return json(res, 201, { posts: db.posts.filter(p => { const owner = db.users.find(u => u.id === p.userId); return owner && (!owner.private || owner.id === me.id || isFriend(me.id, owner.id)); }).slice(0,100).map(p => ({author:p.author,content:p.content,createdAt:p.createdAt})) });
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Méthode non autorisée.' });
+    const requested = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
+    const filePath = path.resolve(ROOT, '.' + requested);
+    if (!filePath.startsWith(ROOT + path.sep)) return json(res, 403, { error: 'Accès interdit.' });
+    fs.readFile(filePath, (error, content) => {
+      if (error) return json(res, 404, { error: 'Page introuvable.' });
+      const ext = path.extname(filePath);
+      const types = { '.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml' };
+      res.statusCode = 200; res.setHeader('Content-Type', types[ext] || 'application/octet-stream');
+      if (req.method === 'HEAD') return res.end();
+      res.end(content);
+    });
+  } catch (error) {
+    if (!res.headersSent) json(res, error.status || 500, { error: error.status ? error.message : 'Erreur interne du serveur.' });
+    if (!error.status) console.error(error);
+  }
 });
+server.listen(PORT, '0.0.0.0', () => console.log('GhostGram prêt sur le port ' + PORT));

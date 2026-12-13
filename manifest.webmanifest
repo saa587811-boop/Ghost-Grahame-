@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "GhostGram",
+  "short_name": "GhostGram",
+  "description": "Ton réseau social privé pour partager tes moments avec tes amis.",
+  "lang": "fr-FR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#100d19",
+  "theme_color": "#171126",
+  "categories": ["social", "entertainment"],
+  "icons": [
+    { "src": "/icons/ghostgram.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" },
+    { "src": "/icons/ghostgram.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icons/ghostgram.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

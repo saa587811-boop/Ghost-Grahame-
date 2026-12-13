@@ -11,6 +11,6 @@
     "node": ">=18"
   },
   "dependencies": {
-    "google-auth-library": "^10.5.0"
+    "google-auth-library": "^10.9.1"
   }
 }

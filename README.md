@@ -80,3 +80,22 @@ Les publications ne sont visibles sur la carte que si elles contiennent des coor
 - Les fichiers proposés dans un album sont limités aux formats acceptés par l’API : JPG, PNG, WEBP, MP4 et WEBM.
 
 Ces protections réduisent certains risques mais ne remplacent pas un audit de sécurité ni des essais multi-appareils avant la mise en production.
+
+
+## GhostGram V4 — actualités et découverte
+
+- Navigation mobile vers l'accueil, les actualités, les tendances, la recherche, les notifications, les communautés et le profil.
+- Actualités du monde, France, sport, technologie, culture et événements via des flux RSS Google Actualités, avec cache serveur de cinq minutes.
+- Recherche des membres et publications visibles, en respectant les profils privés et les amitiés confirmées.
+- Tendances calculées à partir des hashtags des publications visibles.
+- Notifications pour les demandes d'amis reçues et les commentaires sur ses propres publications.
+- Nouvelle feuille de style et nouveau script V4 ; cache PWA renouvelé.
+
+### Limites V4
+
+- Les articles sont des liens vers les médias d'origine ; GhostGram ne republie pas leur contenu.
+- Les actualités dépendent de la disponibilité des flux RSS Google Actualités.
+- Les tendances reflètent uniquement les publications GhostGram visibles par le visiteur, pas une mesure mondiale.
+- Les notifications actuelles couvrent les demandes d'amis et les commentaires ; elles ne sont pas encore des notifications push.
+- Les événements sont une rubrique de recherche d'articles, pas encore un calendrier d'événements vérifiés.
+

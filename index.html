@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fr">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#171126"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/ghostgram.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icons/ghostgram.svg">
+<meta charset="utf-8"><meta name="author" content="Saa"><meta name="copyright" content="Copyright 2026 Saa. GhostGram. Tous droits réservés."><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#171126"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/ghostgram.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icons/ghostgram.svg">
 <title>GhostGram — partage tes moments</title>
 <style>
 :root{color-scheme:dark;--bg:#100d19;--line:#392b4e;--text:#f7f2ff;--muted:#b9adc9;--pink:#ff5ca8;--violet:#9b78ff}
@@ -24,7 +24,7 @@ button{border:0;border-radius:12px;padding:11px 17px;color:white;font-weight:700
 .privacy-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)}.switch{width:46px;height:26px;accent-color:#a47bff}.qr-area{display:none;margin-top:14px;padding:12px;background:#fff;border-radius:14px;width:max-content}.qr-area img{width:150px;height:150px;display:block}.qr-area small{color:#302044}
 .post-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}.avatar{width:39px;height:39px;font-size:19px;border:0}.author{font-weight:700}.date{font-size:12px;color:var(--muted)}.post-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 14px}
 .friend-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.social-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.media-preview{width:100%;max-height:520px;object-fit:contain;border-radius:14px;background:#08070c;margin-top:10px}.story-strip{display:flex;gap:12px;overflow-x:auto;padding:8px 0}.story-tile{min-width:110px;max-width:130px;border:1px solid var(--line);border-radius:16px;padding:8px;background:#21182f;text-align:center}.story-tile img,.story-tile video{width:100%;height:110px;object-fit:cover;border-radius:10px}.camera-box{background:#08070c;border-radius:14px;overflow:hidden}.camera-box video{width:100%;max-height:420px;object-fit:cover}.comment-line{padding:7px 0;border-top:1px solid var(--line);font-size:13px}.comment-form{display:flex;gap:8px;margin-top:10px}.comment-form input{min-width:0}.comment-form button{white-space:nowrap}.video-feed .card{max-width:500px;margin-inline:auto}.video-feed video{max-height:72vh;object-fit:contain;background:#000}.small-note{font-size:12px;color:var(--muted)}
-footer{text-align:center;color:#887d98;font-size:12px;margin-top:30px}[hidden]{display:none!important}
+footer{text-align:center;color:#887d98;font-size:12px;margin-top:30px}footer .owner{display:block;color:#c9a7ff;font-weight:700;margin-top:5px}[hidden]{display:none!important}
 </style></head>
 <body><main class="wrap">
 <header class="top"><div class="brand"><img src="/icons/ghostgram.svg" alt="" width="34" height="34"><span>GhostGram</span></div><div class="pill">TON ESPACE SOCIAL</div></header>
@@ -133,4 +133,4 @@ $('record-video').addEventListener('click',()=>{if(!cameraStream)return;if(!wind
 if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {})); }
 setupGoogleSignIn();
 (async()=>{try{const me=await api('/api/me');await showMember(me.user,{friendCount:me.friendCount,postCount:me.postCount});await loadStories();}catch{}})();
-</script></body></html>
+</script><footer>© 2026 GhostGram — Tous droits réservés.<span class="owner">Créé et développé par Saa.</span><span>Marque et code source : reproduction ou redistribution non autorisée sans permission.</span></footer></body></html>

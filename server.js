@@ -132,7 +132,7 @@ const server = http.createServer(async (req, res) => {
       if (!profile || !profile.sub || !profile.email || profile.email_verified !== true) return json(res, 401, { error: 'Le compte Google n’a pas pu être vérifié.' });
       let user = db.users.find(u => u.googleSub === profile.sub);
       if (!user) {
-        const base = clean((profile.name || profile.email.split('@')[0]).normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-zA-Z0-9_]/g, '_'), 18).replace(/^_+|_+$/g, '') || 'GoogleUser';
+        const base = clean((profile.name || profile.email.split('@')[0]).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_]/g, '_'), 18).replace(/^_+|_+$/g, '') || 'GoogleUser';
         let username = base.slice(0, 24);
         while (db.users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
           username = (base.slice(0, 15) + '_' + crypto.randomBytes(3).toString('hex')).slice(0, 24);

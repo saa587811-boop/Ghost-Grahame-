@@ -22,3 +22,5 @@ jobs:
         run: node --check sw.js
       - name: Check V3 browser script syntax
         run: node --check v3.js
+      - name: Check V4 browser script syntax
+        run: node --check v4.js

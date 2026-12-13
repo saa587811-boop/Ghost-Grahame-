@@ -7,7 +7,8 @@ const crypto = require('crypto');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = __dirname;
-const DATA_FILE = path.join(ROOT, 'ghostgram-data.json');
+const DATA_DIR = path.join(ROOT, '.ghostgram-storage');
+const DATA_FILE = path.join(DATA_DIR, 'ghostgram-data.json');
 const MAX_BODY = 20 * 1024;
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const sessions = new Map();
@@ -21,6 +22,7 @@ try {
   if (error.code !== 'ENOENT') console.error('Lecture des données impossible:', error.message);
 }
 function saveDb() {
+  fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   const temp = DATA_FILE + '.tmp';
   fs.writeFileSync(temp, JSON.stringify(db), { mode: 0o600 });
   fs.renameSync(temp, DATA_FILE);
@@ -196,7 +198,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Méthode non autorisée.' });
     const requested = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
     const filePath = path.resolve(ROOT, '.' + requested);
-    if (!filePath.startsWith(ROOT + path.sep)) return json(res, 403, { error: 'Accès interdit.' });
+    if (!filePath.startsWith(ROOT + path.sep) || filePath.startsWith(DATA_DIR + path.sep)) return json(res, 403, { error: 'Accès interdit.' });
     fs.readFile(filePath, (error, content) => {
       if (error) return json(res, 404, { error: 'Page introuvable.' });
       const ext = path.extname(filePath);

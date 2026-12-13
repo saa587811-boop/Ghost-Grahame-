@@ -5,6 +5,8 @@ on:
   push:
     paths:
       - "android/**"
+      - "index.html"
+      - "NOTICE.md"
       - ".github/workflows/android-apk.yml"
 
 jobs:

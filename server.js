@@ -10,14 +10,16 @@ const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, '.ghostgram-storage');
 const DATA_FILE = path.join(DATA_DIR, 'ghostgram-data.json');
 const MAX_BODY = 20 * 1024;
+const MAX_MEDIA = 30 * 1024 * 1024;
+const MEDIA_DIR = path.join(DATA_DIR, 'media');
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const sessions = new Map();
 const authAttempts = new Map();
-let db = { users: [], posts: [], requests: [] };
+let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [] };
 
 try {
   const saved = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = saved;
+  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], ...saved };
 } catch (error) {
   if (error.code !== 'ENOENT') console.error('Lecture des données impossible:', error.message);
 }
@@ -47,6 +49,20 @@ function readBody(req) {
     });
     req.on('error', reject);
   });
+}
+function readBinary(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let size = 0;
+    req.on('data', chunk => { size += chunk.length; if (size > limit) { reject(Object.assign(new Error('Fichier trop volumineux (30 Mo maximum).'), { status: 413 })); req.destroy(); return; } chunks.push(chunk); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+function canSeeMedia(media, viewer) {
+  const post = db.posts.find(p => p.mediaId === media.id);
+  const story = db.stories.find(x => x.mediaId === media.id && x.expiresAt > Date.now());
+  const owner = db.users.find(u => u.id === media.ownerId);
+  return !!owner && (!owner.private || (viewer && (viewer.id === media.ownerId || isFriend(viewer.id, media.ownerId)))) && (!!post || !!story || media.ownerId === (viewer && viewer.id));
 }
 function clean(value, max) { return typeof value === 'string' ? value.trim().slice(0, max) : ''; }
 function publicUser(user) {
@@ -179,21 +195,68 @@ const server = http.createServer(async (req, res) => {
       if (!from.friends.includes(me.id)) from.friends.push(me.id);
       saveDb(); return json(res, 200, { message: 'Demande acceptée.' });
     }
+    if (req.method === 'POST' && url.pathname === '/api/media') {
+      if (!me) return json(res, 401, { error: 'Connecte-toi pour envoyer une photo ou vidéo.' });
+      const type = String(req.headers['content-type'] || '').split(';')[0].toLowerCase();
+      const extensions = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'video/mp4': '.mp4', 'video/webm': '.webm' };
+      if (!extensions[type]) return json(res, 415, { error: 'Format accepté : JPG, PNG, WEBP, MP4 ou WEBM.' });
+      const buffer = await readBinary(req, MAX_MEDIA);
+      if (!buffer.length) return json(res, 400, { error: 'Fichier vide.' });
+      fs.mkdirSync(MEDIA_DIR, { recursive: true, mode: 0o700 });
+      const id = crypto.randomUUID();
+      fs.writeFileSync(path.join(MEDIA_DIR, id + extensions[type]), buffer, { flag: 'wx', mode: 0o600 });
+      db.media.push({ id, ownerId: me.id, type, ext: extensions[type], size: buffer.length, createdAt: new Date().toISOString() }); saveDb();
+      return json(res, 201, { media: { id, type, url: '/media/' + id } });
+    }
+    if (req.method === 'GET' && url.pathname.startsWith('/media/')) {
+      const id = url.pathname.slice('/media/'.length), media = db.media.find(m => m.id === id);
+      if (!media || !canSeeMedia(media, me)) return json(res, 404, { error: 'Média introuvable.' });
+      return fs.readFile(path.join(MEDIA_DIR, media.id + media.ext), (err, data) => {
+        if (err) return json(res, 404, { error: 'Fichier introuvable.' });
+        res.writeHead(200, { 'Content-Type': media.type, 'Content-Length': data.length, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(data);
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/stories') {
+      if (!me) return json(res, 401, { error: 'Connecte-toi pour publier une story.' });
+      const data = await readBody(req), media = db.media.find(m => m.id === clean(data.mediaId, 64) && m.ownerId === me.id);
+      if (!media) return json(res, 400, { error: 'Photo ou vidéo introuvable.' });
+      const story = { id: crypto.randomUUID(), userId: me.id, author: me.username, mediaId: media.id, createdAt: Date.now(), expiresAt: Date.now() + 86400000 };
+      db.stories = db.stories.filter(x => x.expiresAt > Date.now()); db.stories.unshift(story); saveDb();
+      return json(res, 201, { story: { author: story.author, media: { url: '/media/' + media.id, type: media.type }, expiresAt: story.expiresAt } });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/stories') {
+      db.stories = db.stories.filter(x => x.expiresAt > Date.now());
+      const stories = db.stories.filter(x => { const owner = db.users.find(u => u.id === x.userId); return owner && (!owner.private || (me && (me.id === owner.id || isFriend(me.id, owner.id)))); }).map(x => { const media = db.media.find(m => m.id === x.mediaId); return { id:x.id, author:x.author, createdAt:x.createdAt, expiresAt:x.expiresAt, media:media?{url:'/media/'+media.id,type:media.type}:null }; }).filter(x=>x.media);
+      return json(res, 200, { stories });
+    }
+    if (req.method === 'POST' && url.pathname.startsWith('/api/posts/') && url.pathname.endsWith('/comments')) {
+      if (!me) return json(res, 401, { error: 'Connecte-toi pour commenter.' });
+      const postId=url.pathname.split('/')[3], post=db.posts.find(p=>p.id===postId);
+      if (!post) return json(res,404,{error:'Publication introuvable.'});
+      const owner=db.users.find(u=>u.id===post.userId);
+      if (owner && owner.private && owner.id!==me.id && !isFriend(me.id,owner.id)) return json(res,403,{error:'Publication privée.'});
+      const data=await readBody(req), content=clean(data.content,500);
+      if (!content) return json(res,400,{error:'Écris un commentaire.'});
+      const comment={id:crypto.randomUUID(),postId,userId:me.id,author:me.username,content,createdAt:new Date().toISOString()};
+      db.comments.push(comment); saveDb(); return json(res,201,{comment});
+    }
     if (req.method === 'GET' && url.pathname === '/api/posts') {
       const visible = db.posts.filter(p => {
         const owner = db.users.find(u => u.id === p.userId);
         return owner && (!owner.private || (me && (me.id === owner.id || isFriend(me.id, owner.id))));
-      }).slice(0, 100).map(p => ({ author: p.author, content: p.content, createdAt: p.createdAt }));
+      }).slice(0, 100).map(p => { const media=db.media.find(m=>m.id===p.mediaId); return {id:p.id,author:p.author,content:p.content,createdAt:p.createdAt,media:media?{url:'/media/'+media.id,type:media.type}:null,comments:db.comments.filter(c=>c.postId===p.id).map(c=>({author:c.author,content:c.content,createdAt:c.createdAt}))}; });
       return json(res, 200, { posts: visible });
     }
     if (req.method === 'POST' && url.pathname === '/api/posts') {
       if (!me) return json(res, 401, { error: 'Connecte-toi pour publier.' });
       const data = await readBody(req), content = clean(data.content, 1000);
-      if (!content) return json(res, 400, { error: 'Écris un message avant de publier.' });
-      db.posts.unshift({ id: crypto.randomUUID(), userId: me.id, author: me.username, content, createdAt: new Date().toISOString() });
+      const media = data.mediaId ? db.media.find(m => m.id === clean(data.mediaId, 64) && m.ownerId === me.id) : null;
+      if (!content && !media) return json(res, 400, { error: 'Ajoute un texte, une photo ou une vidéo.' });
+      if (data.mediaId && !media) return json(res, 400, { error: 'Média introuvable ou non autorisé.' });
+      db.posts.unshift({ id: crypto.randomUUID(), userId: me.id, author: me.username, content, mediaId: media ? media.id : null, createdAt: new Date().toISOString() });
       if (db.posts.length > 500) db.posts.length = 500;
       saveDb();
-      return json(res, 201, { posts: db.posts.filter(p => { const owner = db.users.find(u => u.id === p.userId); return owner && (!owner.private || owner.id === me.id || isFriend(me.id, owner.id)); }).slice(0,100).map(p => ({author:p.author,content:p.content,createdAt:p.createdAt})) });
+      return json(res, 201, { posts: db.posts.filter(p => { const owner = db.users.find(u => u.id === p.userId); return owner && (!owner.private || owner.id === me.id || isFriend(me.id, owner.id)); }).slice(0,100).map(p => { const m=db.media.find(x=>x.id===p.mediaId); return {id:p.id,author:p.author,content:p.content,createdAt:p.createdAt,media:m?{url:'/media/'+m.id,type:m.type}:null,comments:db.comments.filter(c=>c.postId===p.id).map(c=>({author:c.author,content:c.content,createdAt:c.createdAt}))}; }) });
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Méthode non autorisée.' });
     const requested = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);

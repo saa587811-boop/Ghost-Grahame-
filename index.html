@@ -62,6 +62,19 @@ footer{text-align:center;color:#887d98;font-size:12px;margin-top:30px}footer .ow
 <section class="card" id="profile-editor" hidden><h2 style="font-size:18px;margin-top:0">Personnaliser ma carte</h2>
 <div class="field"><label for="profile-bio">Biographie</label><input id="profile-bio" maxlength="90"></div>
 <div class="field"><label for="profile-emoji">Avatar (emoji)</label><input id="profile-emoji" maxlength="8"></div><button id="save-profile" type="button">Enregistrer</button></section>
+<section class="card" id="messages-panel">
+<h2 style="font-size:19px;margin-top:0">💬 Messages privés</h2>
+<div class="field"><label for="message-friend">Pseudo exact de ton ami</label><input id="message-friend" maxlength="24" placeholder="Ex. Alex_22"></div>
+<div class="actions"><button type="button" class="ghost-button" id="load-messages">Ouvrir la conversation</button><button type="button" class="ghost-button" id="load-notifications">Actualiser les notifications</button></div>
+<div id="notification-list" class="small-note" aria-live="polite">Aucune notification chargée.</div>
+<div id="message-list" class="small-note" aria-live="polite">Choisis un ami pour voir les messages.</div>
+<form id="message-form" hidden>
+<div class="field"><label for="message-content">Ton message</label><input id="message-content" maxlength="1000" required placeholder="Écris un message privé…"></div>
+<div class="field"><label for="message-ttl">Suppression automatique</label><select id="message-ttl"><option value="0">Ne pas supprimer automatiquement</option><option value="86400000">Après 24 heures</option><option value="604800000">Après 7 jours</option></select></div>
+<button type="submit">Envoyer le message</button>
+</form>
+<div class="status" id="message-status" role="status" aria-live="polite"></div>
+</section>
 <section class="card"><div class="profile-top"><h2 style="font-size:19px;margin:0">Stories · 24 heures</h2><button type="button" class="ghost-button" id="refresh-stories">Actualiser</button></div><div class="story-strip" id="story-strip"><div class="small-note">Les stories de tes amis apparaîtront ici.</div></div></section><section class="card"><h2 style="font-size:19px;margin-top:0">Ajouter un ami</h2><div class="field"><label for="friend-username">Pseudo exact de ton ami</label><input id="friend-username" maxlength="24" placeholder="Ex. Alex_22"></div><button id="send-friend" type="button">Envoyer une demande</button><div class="status" id="friend-status" role="status"></div>
 <h3>Demandes reçues</h3><div id="incoming-list" class="subtle">Aucune demande en attente.</div><h3>Mes amis</h3><div id="friends-list" class="subtle">Aucun ami pour le moment.</div></section>
 <section class="card"><h2 style="font-size:19px;margin-top:0">Créer une publication</h2><form id="post-form"><div class="field"><label for="content">Ton message</label><textarea id="content" maxlength="1000" placeholder="Quoi de neuf ? Ajoute une photo ou vidéo…"></textarea></div><div class="field"><label for="media-file">Photo ou vidéo depuis ton téléphone</label><input id="media-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"></div><div class="actions"><button type="button" class="ghost-button" id="open-camera">📷 Ouvrir la caméra</button><button type="button" class="ghost-button" id="publish-story">＋ Ajouter en story</button><button id="post-submit">Publier ✨</button></div><div id="selected-preview"></div><div class="small-note">Photos JPG/PNG/WEBP · Vidéos MP4/WEBM · 30 Mo maximum.</div><div id="post-status" class="status" role="status"></div></form><div id="camera-panel" hidden><h3>Caméra GhostGram</h3><div class="camera-box"><video id="camera-video" autoplay playsinline muted></video></div><div class="actions" style="margin-top:10px"><button type="button" id="take-photo">Prendre une photo</button><button type="button" class="ghost-button" id="record-video">● Enregistrer une vidéo</button><button type="button" class="ghost-button" id="close-camera">Fermer</button></div><div id="camera-status" class="status"></div></div></section>
@@ -110,6 +123,19 @@ $('save-profile').addEventListener('click',async()=>{try{const data=await api('/
 $('private-card').addEventListener('change',async()=>{try{const data=await api('/api/me/profile',{method:'PUT',body:JSON.stringify({bio:currentUser.bio,avatar:currentUser.avatar,private:$('private-card').checked})});currentUser=data.user;message('profile-status','Confidentialité mise à jour.');}catch(e){$('private-card').checked=!$('private-card').checked;message('profile-status',e.message,true);}});
 $('send-friend').addEventListener('click',async()=>{try{const data=await api('/api/friends/request',{method:'POST',body:JSON.stringify({username:$('friend-username').value})});message('friend-status',data.message);$('friend-username').value='';await loadFriends();}catch(e){message('friend-status',e.message,true);}});
 
+let activeMessageFriend='';
+async function loadPrivateMessages(){
+ const peer=$('message-friend').value.trim();if(!peer)throw new Error('Saisis le pseudo exact de ton ami.');
+ const data=await api('/api/messages?with='+encodeURIComponent(peer));
+ activeMessageFriend=peer;$('message-form').hidden=false;
+ const list=$('message-list');list.replaceChildren();
+ if(!data.messages.length){list.textContent='Aucun message pour le moment.';return;}
+ for(const item of data.messages){const line=document.createElement('div');line.className='comment-line';const author=document.createElement('strong');author.textContent=item.from+' : ';const body=document.createElement('span');body.textContent=item.content;line.append(author,body);if(item.expiresAt){const note=document.createElement('div');note.className='small-note';note.textContent='Suppression automatique activée';line.append(note);}list.append(line);}
+}
+$('load-messages').addEventListener('click',async()=>{try{await loadPrivateMessages();message('message-status','Conversation chargée.');}catch(e){message('message-status',e.message,true);}});
+$('message-form').addEventListener('submit',async e=>{e.preventDefault();try{await api('/api/messages',{method:'POST',body:JSON.stringify({to:activeMessageFriend,content:$('message-content').value,ttl:Number($('message-ttl').value)})});$('message-content').value='';await loadPrivateMessages();message('message-status','Message envoyé.');}catch(err){message('message-status',err.message,true);}});
+async function loadNotifications(){const data=await api('/api/notifications');const list=$('notification-list');list.replaceChildren();if(!data.notifications.length){list.textContent='Aucune notification.';return;}for(const n of data.notifications){const row=document.createElement('div');row.className='comment-line';row.textContent='🔔 '+n.text+' · '+new Date(n.createdAt).toLocaleString('fr-FR');list.append(row);}}
+$('load-notifications').addEventListener('click',async()=>{try{await loadNotifications();}catch(e){message('message-status',e.message,true);}});
 $('show-qr').addEventListener('click',()=>{const area=$('qr-area');area.style.display=area.style.display==='block'?'none':'block';if(area.style.display==='block'){$('qr-image').src='https://api.qrserver.com/v1/create-qr-code/?size=180x180&data='+encodeURIComponent(location.origin+location.pathname+'?member='+currentUser.username);}});
 $('logout').addEventListener('click',async()=>{try{await api('/api/auth/logout',{method:'POST'});}finally{currentUser=null;$('member-area').hidden=true;$('auth-card').hidden=false;$('feed').innerHTML='<div class="empty">Connecte-toi pour découvrir le fil.</div>';message('auth-status','Tu es déconnecté.');}});
 

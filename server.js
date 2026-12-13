@@ -112,6 +112,18 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const url = new URL(req.url, 'http://localhost');
   const me = getSession(req);
+  // Reject cross-site state-changing requests to reduce CSRF risk.
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    const origin = req.headers.origin;
+    const fetchSite = req.headers['sec-fetch-site'];
+    if (fetchSite === 'cross-site') return json(res, 403, { error: 'Requête externe refusée.' });
+    if (!origin) return json(res, 403, { error: 'Origine de requête manquante.' });
+    try {
+      if (new URL(origin).host !== req.headers.host) return json(res, 403, { error: 'Origine de requête refusée.' });
+    } catch {
+      return json(res, 403, { error: 'Origine de requête invalide.' });
+    }
+  }
   try {
     if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, service: 'GhostGram' });
 

@@ -20,3 +20,5 @@ jobs:
         run: node --check server.js
       - name: Check service worker syntax
         run: node --check sw.js
+      - name: Check V3 browser script syntax
+        run: node --check v3.js

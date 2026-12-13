@@ -1,8 +1,8 @@
 {
   "name": "ghostgram",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "Mini réseau social GhostGram",
+  "description": "GhostGram V3 — réseau social vidéo, messages, communautés et traduction",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

@@ -1,6 +1,6 @@
 'use strict';
-const CACHE='ghostgram-shell-v3';
-const SHELL=['/','/index.html','/manifest.webmanifest','/icons/ghostgram.svg'];
+const CACHE='ghostgram-shell-v4';
+const SHELL=['/','/index.html','/manifest.webmanifest','/icons/ghostgram.svg','/v4.css?v=4','/v4.js?v=4'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',event=>{

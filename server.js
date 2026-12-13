@@ -17,6 +17,7 @@ const MEDIA_DIR = path.join(DATA_DIR, 'media');
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const sessions = new Map();
 const authAttempts = new Map();
+const newsCache = new Map();
 let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [] };
 
 try {
@@ -243,6 +244,58 @@ const server = http.createServer(async (req, res) => {
       if (!me.friends.includes(from.id)) me.friends.push(from.id);
       if (!from.friends.includes(me.id)) from.friends.push(me.id);
       saveDb(); return json(res, 200, { message: 'Demande acceptée.' });
+    }
+
+
+    // GhostGram V4: actualités publiques via des flux RSS Google Actualités prédéfinis.
+    if (req.method === 'GET' && url.pathname === '/api/v4/news') {
+      const categories = {
+        world: 'https://news.google.com/rss/headlines/section/topic/WORLD?hl=fr&gl=FR&ceid=FR:fr',
+        france: 'https://news.google.com/rss/headlines/section/topic/NATION?hl=fr&gl=FR&ceid=FR:fr',
+        sports: 'https://news.google.com/rss/headlines/section/topic/SPORTS?hl=fr&gl=FR&ceid=FR:fr',
+        tech: 'https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=fr&gl=FR&ceid=FR:fr',
+        culture: 'https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=fr&gl=FR&ceid=FR:fr',
+        events: 'https://news.google.com/rss/search?q=%C3%A9v%C3%A9nements&hl=fr&gl=FR&ceid=FR:fr'
+      };
+      const category = clean(url.searchParams.get('category'), 16) || 'world';
+      const feedUrl = categories[category];
+      if (!feedUrl) return json(res, 400, { error: 'Rubrique inconnue.' });
+      const cacheKey = category;
+      const cached = newsCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) return json(res, 200, { category, items: cached.items, cached: true });
+      const response = await fetch(feedUrl, { headers: { 'User-Agent': 'GhostGram/4.0 news-reader' }, signal: AbortSignal.timeout(8000) });
+      if (!response.ok) return json(res, 502, { error: 'Le service d’actualités est temporairement indisponible.' });
+      const xml = await response.text();
+      const decodeXml = value => value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
+      const tag = (block, name) => { const match = block.match(new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + name + '>','i')); return match ? decodeXml(match[1]).replace(/<[^>]*>/g, '').trim() : ''; };
+      const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 20).map(match => {
+        const block = match[1], link = tag(block, 'link');
+        return { title: tag(block, 'title'), link: /^https:\/\//i.test(link) ? link : '', source: tag(block, 'source') || 'Google Actualités', publishedAt: tag(block, 'pubDate') };
+      }).filter(item => item.title && item.link);
+      newsCache.set(cacheKey, { items, expiresAt: Date.now() + 5 * 60 * 1000 });
+      return json(res, 200, { category, items, cached: false });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/v4/search') {
+      const query = clean(url.searchParams.get('q'), 80).toLowerCase();
+      if (query.length < 2) return json(res, 400, { error: 'Saisis au moins deux caractères.' });
+      const users = db.users.filter(user => {
+        const visible = !user.private || (me && (me.id === user.id || isFriend(me.id, user.id)));
+        return visible && (user.username.toLowerCase().includes(query) || (user.bio || '').toLowerCase().includes(query));
+      }).slice(0, 10).map(user => ({ type: 'member', username: user.username, bio: user.bio || '' }));
+      const posts = db.posts.filter(post => {
+        const owner = db.users.find(user => user.id === post.userId);
+        return owner && (!owner.private || (me && (me.id === owner.id || isFriend(me.id, owner.id)))) && (post.content || '').toLowerCase().includes(query);
+      }).slice(0, 10).map(post => ({ type: 'post', author: post.author, content: post.content, createdAt: post.createdAt }));
+      return json(res, 200, { users, posts });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/v4/notifications') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const incoming = db.requests.filter(request => request.to === me.id).map(request => ({ type: 'friend', text: (db.users.find(user => user.id === request.from)?.username || 'Un membre') + ' souhaite devenir ton ami.', createdAt: request.createdAt }));
+      const comments = db.comments.filter(comment => {
+        const post = db.posts.find(item => item.id === comment.postId);
+        return post && post.userId === me.id && comment.userId !== me.id;
+      }).slice(-20).reverse().map(comment => ({ type: 'comment', text: comment.author + ' a commenté ta publication : ' + comment.content, createdAt: comment.createdAt }));
+      return json(res, 200, { notifications: [...incoming, ...comments].sort((a,b) => new Date(b.createdAt)-new Date(a.createdAt)).slice(0,30) });
     }
 
     // GhostGram V3 APIs

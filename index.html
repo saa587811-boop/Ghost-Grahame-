@@ -19,7 +19,19 @@
     button:disabled{opacity:.55;cursor:wait}.post-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}.avatar{width:39px;height:39px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#ff5ca8,#805cff);font-size:20px}
     .author{font-weight:700}.date{font-size:12px;color:var(--muted)}.post-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 14px}.actions{display:flex;gap:16px;color:var(--muted);font-size:13px}
     .empty{text-align:center;color:var(--muted);padding:28px 12px}.status{font-size:13px;color:var(--muted);min-height:20px;margin-top:8px}.error{color:#ff8ba8}
-    footer{text-align:center;color:#887d98;font-size:12px;margin-top:30px}
+
+    .profile-card{background:linear-gradient(135deg,#251536,#171126 65%,#30204b);border:1px solid #7654a8;position:relative;overflow:hidden}
+    .profile-card:after{content:"";position:absolute;width:180px;height:180px;border-radius:50%;background:#a45cff22;right:-65px;top:-75px;pointer-events:none}
+    .profile-top,.profile-person,.profile-stats,.profile-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;position:relative;z-index:1}
+    .profile-person{justify-content:flex-start;margin:20px 0}.profile-avatar{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#ff5ca8,#805cff);font-size:30px;border:2px solid #e8caff}
+    .profile-stats{border-top:1px solid #ffffff22;border-bottom:1px solid #ffffff22;padding:12px 0;margin:12px 0;text-align:center}
+    .profile-stats strong{display:block;font-size:21px}.profile-stats span,.subtle{font-size:12px;color:var(--muted)}
+    .profile-actions{justify-content:flex-start;flex-wrap:wrap}.ghost-button{background:#ffffff12;border:1px solid #ffffff2b}
+    .privacy-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+    .switch{width:46px;height:26px;accent-color:#a47bff}.qr-area{display:none;margin-top:14px;padding:12px;background:#fff;border-radius:14px;text-align:center;width:max-content;max-width:100%}.qr-area img{width:150px;height:150px;display:block}.qr-area small{color:#302044}
+    .badge-list{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.member-badge{background:#39264e;border:1px solid #7654a8;border-radius:99px;padding:5px 9px;font-size:12px}
+    .profile-note{font-size:12px;color:var(--muted);margin-top:10px}
+\n    footer{text-align:center;color:#887d98;font-size:12px;margin-top:30px}
   </style>
 </head>
 <body>
@@ -27,6 +39,35 @@
     <header class="top"><div class="brand">👻 <span>GhostGram</span></div><div class="pill">TON ESPACE SOCIAL</div></header>
     <h1>Partage tes moments.</h1>
     <p class="intro">Un petit réseau pour rester connecté avec tes amis.</p>
+
+    <section class="card profile-card" aria-labelledby="profile-title">
+      <div class="profile-top"><strong id="profile-title">👻 Ma GhostGram Card</strong><span class="pill">MEMBER CARD</span></div>
+      <div class="profile-person">
+        <div class="profile-avatar" id="card-avatar">👤</div>
+        <div style="flex:1;min-width:0"><strong id="card-name">Ton pseudo</strong><div class="subtle" id="card-bio">Membre GhostGram</div><div class="subtle" id="card-id">ID : GG-MEMBRE</div></div>
+      </div>
+      <div class="profile-stats">
+        <div><strong id="friend-count">0</strong><span>Amis</span></div>
+        <div><strong id="post-count">0</strong><span>Publications</span></div>
+        <div><strong id="level-name">1</strong><span>Niveau</span></div>
+      </div>
+      <div class="badge-list" id="badge-list"><span class="member-badge">✨ Nouveau membre</span></div>
+      <div class="profile-actions">
+        <button type="button" id="edit-profile">Modifier ma carte</button>
+        <button type="button" class="ghost-button" id="show-qr">Afficher mon QR</button>
+        <button type="button" class="ghost-button" id="add-friend">＋ Ajouter un ami</button>
+      </div>
+      <div class="qr-area" id="qr-area"><img id="qr-image" alt="QR code de partage de la carte GhostGram"><small>Scanne pour ouvrir le profil</small></div>
+      <div class="privacy-row"><div><strong>Carte privée</strong><div class="subtle">Masquer la carte aux visiteurs (réglage local de démonstration)</div></div><input class="switch" type="checkbox" id="private-card" aria-label="Activer la carte privée"></div>
+      <div class="profile-note" id="privacy-note">Ta carte est visible dans cette démonstration.</div>
+    </section>
+    <section class="card" id="profile-editor" hidden>
+      <h2 style="font-size:18px;margin:0 0 14px">Personnaliser ma carte</h2>
+      <div class="field"><label for="profile-name">Pseudo</label><input id="profile-name" maxlength="32" placeholder="Ton pseudo"></div>
+      <div class="field"><label for="profile-bio">Biographie</label><input id="profile-bio" maxlength="90" placeholder="Quelques mots sur toi"></div>
+      <div class="field"><label for="profile-emoji">Avatar (emoji)</label><input id="profile-emoji" maxlength="4" placeholder="👤"></div>
+      <button type="button" id="save-profile">Enregistrer</button>
+    </section>
     <section class="card" aria-labelledby="composer-title">
       <h2 id="composer-title" style="font-size:19px;margin:0 0 15px">Créer une publication</h2>
       <form id="post-form">
@@ -75,7 +116,7 @@
       try {
         const response = await fetch('/api/posts');
         if (!response.ok) throw new Error('Serveur indisponible');
-        const data = await response.json(); render(Array.isArray(data.posts) ? data.posts : []);
+        const data = await response.json(); render(Array.isArray(data.posts) ? data.posts : []); $('post-count').textContent=Array.isArray(data.posts)?data.posts.filter(p=>p.author===profile.name).length:0; refreshCard();
       } catch (error) {
         feed.replaceChildren(safeText('div', 'Impossible de charger les publications. Vérifie que le serveur est démarré.', 'empty'));
       }
@@ -88,11 +129,42 @@
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Publication impossible');
         document.querySelector('#content').value = ''; statusBox.textContent = 'Publication envoyée !';
-        render(data.posts || []); 
+        render(data.posts || []); $('post-count').textContent=(data.posts||[]).filter(p=>p.author===profile.name).length; refreshCard(); 
       } catch (error) { statusBox.textContent = error.message; statusBox.classList.add('error'); }
       finally { submit.disabled = false; }
     });
-    loadPosts();
+
+    const profileDefaults = {name:'Ton pseudo',bio:'Membre GhostGram',avatar:'👤',friends:0,private:false};
+    let profile = {...profileDefaults};
+    try { profile = {...profileDefaults,...JSON.parse(localStorage.getItem('ghostgram-profile')||'{}')}; } catch {}
+    const profileId = localStorage.getItem('ghostgram-id') || ('GG-'+Math.random().toString(36).slice(2,8).toUpperCase());
+    localStorage.setItem('ghostgram-id',profileId);
+    const $ = id => document.getElementById(id);
+    function saveLocalProfile(){ localStorage.setItem('ghostgram-profile',JSON.stringify(profile)); }
+    function refreshCard(){
+      $('card-name').textContent=profile.name; $('card-bio').textContent=profile.bio || 'Membre GhostGram';
+      $('card-avatar').textContent=profile.avatar || '👤'; $('card-id').textContent='ID : '+profileId;
+      $('friend-count').textContent=profile.friends; $('private-card').checked=!!profile.private;
+      $('privacy-note').textContent=profile.private?'Mode privé activé sur cette carte dans ce navigateur.':'Ta carte est visible dans cette démonstration.';
+      const count=Number($('post-count').textContent)||0, level=Math.max(1,Math.floor(count/5)+1);
+      $('level-name').textContent=level;
+      const badges=[]; if(count>=1)badges.push('✍️ Première publication'); if(count>=5)badges.push('🔥 Actif'); if(level>=3)badges.push('🌟 Niveau '+level);
+      if(!badges.length)badges.push('✨ Nouveau membre');
+      $('badge-list').replaceChildren(...badges.map(label=>{const el=document.createElement('span');el.className='member-badge';el.textContent=label;return el;}));
+    }
+    $('edit-profile').addEventListener('click',()=>{$('profile-editor').hidden=!$('profile-editor').hidden;$('profile-name').value=profile.name;$('profile-bio').value=profile.bio;$('profile-emoji').value=profile.avatar;});
+    $('save-profile').addEventListener('click',()=>{profile.name=$('profile-name').value.trim().slice(0,32)||'Membre';profile.bio=$('profile-bio').value.trim().slice(0,90);profile.avatar=$('profile-emoji').value.trim().slice(0,4)||'👤';saveLocalProfile();refreshCard();$('profile-editor').hidden=true;});
+    $('private-card').addEventListener('change',e=>{profile.private=e.target.checked;saveLocalProfile();refreshCard();});
+    $('add-friend').addEventListener('click',()=>{profile.friends++;saveLocalProfile();refreshCard();$('add-friend').textContent='✓ Ami ajouté';});
+    $('show-qr').addEventListener('click',()=>{
+      const area=$('qr-area'); area.style.display=area.style.display==='block'?'none':'block';
+      if(area.style.display==='block'){
+        const shareUrl=location.origin+location.pathname+'#'+encodeURIComponent(profileId);
+        $('qr-image').src='https://api.qrserver.com/v1/create-qr-code/?size=180x180&data='+encodeURIComponent(shareUrl);
+      }
+    });
+    refreshCard();
+\n    loadPosts();
   </script>
 </body>
 </html>

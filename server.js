@@ -4,6 +4,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { OAuth2Client } = require('google-auth-library');
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = __dirname;
@@ -106,13 +108,41 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: https://api.qrserver.com; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; img-src 'self' data: https://api.qrserver.com https://*.googleusercontent.com; connect-src 'self' https://accounts.google.com; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
   res.setHeader('Cache-Control', 'no-store');
   const url = new URL(req.url, 'http://localhost');
   const me = getSession(req);
   try {
     if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, service: 'GhostGram' });
 
+    if (req.method === 'GET' && url.pathname === '/api/auth/google/config') {
+      return json(res, 200, { enabled: !!process.env.GOOGLE_CLIENT_ID, clientId: process.env.GOOGLE_CLIENT_ID || '' });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/auth/google') {
+      const host = req.headers.host;
+      const origin = req.headers.origin;
+      if (!origin || new URL(origin).host !== host) return json(res, 403, { error: 'Origine de connexion refusée.' });
+      if (!process.env.GOOGLE_CLIENT_ID) return json(res, 503, { error: 'La connexion Google n’est pas encore configurée.' });
+      const ip = req.socket.remoteAddress || 'unknown';
+      if (limited(ip)) return json(res, 429, { error: 'Trop de tentatives. Réessaie dans 15 minutes.' });
+      const data = await readBody(req);
+      if (typeof data.credential !== 'string' || data.credential.length > 10000) return json(res, 400, { error: 'Jeton Google manquant ou invalide.' });
+      const ticket = await googleClient.verifyIdToken({ idToken: data.credential, audience: process.env.GOOGLE_CLIENT_ID });
+      const profile = ticket.getPayload();
+      if (!profile || !profile.sub || !profile.email || profile.email_verified !== true) return json(res, 401, { error: 'Le compte Google n’a pas pu être vérifié.' });
+      let user = db.users.find(u => u.googleSub === profile.sub);
+      if (!user) {
+        const base = clean((profile.name || profile.email.split('@')[0]).normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-zA-Z0-9_]/g, '_'), 18).replace(/^_+|_+$/g, '') || 'GoogleUser';
+        let username = base.slice(0, 24);
+        while (db.users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
+          username = (base.slice(0, 15) + '_' + crypto.randomBytes(3).toString('hex')).slice(0, 24);
+        }
+        user = { id: crypto.randomUUID(), username, googleSub: profile.sub, email: profile.email, salt: null, passwordHash: null, bio: 'Nouveau membre GhostGram', avatar: '👤', private: false, friends: [], createdAt: new Date().toISOString() };
+        db.users.push(user); saveDb();
+      }
+      issueSession(user, res);
+      return json(res, 200, { user: publicUser(user) });
+    }
     if (req.method === 'POST' && (url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login')) {
       const ip = req.socket.remoteAddress || 'unknown';
       if (limited(ip)) return json(res, 429, { error: 'Trop de tentatives. Réessaie dans 15 minutes.' });

@@ -17,11 +17,11 @@ const MEDIA_DIR = path.join(DATA_DIR, 'media');
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const sessions = new Map();
 const authAttempts = new Map();
-let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [] };
+let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [] };
 
 try {
   const saved = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], ...saved };
+  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], ...saved };
 } catch (error) {
   if (error.code !== 'ENOENT') console.error('Lecture des données impossible:', error.message);
 }
@@ -237,11 +237,90 @@ const server = http.createServer(async (req, res) => {
       if (!from.friends.includes(me.id)) from.friends.push(me.id);
       saveDb(); return json(res, 200, { message: 'Demande acceptée.' });
     }
+
+    // GhostGram V3 APIs
+    if (req.method === 'POST' && url.pathname === '/api/v3/groups') {
+      if (!me) return json(res,401,{error:'Connexion obligatoire.'});
+      const d=await readBody(req), name=clean(d.name,48), description=clean(d.description,240);
+      if(name.length<2)return json(res,400,{error:'Nom de groupe trop court.'});
+      const g={id:crypto.randomUUID(),name,description,ownerId:me.id,members:[me.id],createdAt:new Date().toISOString()};
+      db.groups.push(g);saveDb();return json(res,201,{group:{id:g.id,name:g.name,description:g.description,members:1}});
+    }
+    if (req.method === 'GET' && url.pathname === '/api/v3/groups') {
+      if(!me)return json(res,401,{error:'Connexion obligatoire.'});
+      return json(res,200,{groups:db.groups.filter(g=>g.members.includes(me.id)).map(g=>({id:g.id,name:g.name,description:g.description,members:g.members.length}))});
+    }
+    if (req.method === 'GET' && url.pathname.match(/^\/api\/v3\/groups\/[^/]+\/messages$/)) {
+      if(!me)return json(res,401,{error:'Connexion obligatoire.'});
+      const id=url.pathname.split('/')[4],g=db.groups.find(x=>x.id===id&&x.members.includes(me.id));
+      if(!g)return json(res,404,{error:'Groupe introuvable ou accès refusé.'});
+      return json(res,200,{messages:db.groupMessages.filter(m=>m.groupId===id).slice(-100)});
+    }
+    if (req.method === 'POST' && url.pathname.match(/^\/api\/v3\/groups\/[^/]+\/messages$/)) {
+      if(!me)return json(res,401,{error:'Connexion obligatoire.'});
+      const id=url.pathname.split('/')[4],g=db.groups.find(x=>x.id===id&&x.members.includes(me.id));
+      if(!g)return json(res,404,{error:'Groupe introuvable ou accès refusé.'});
+      const d=await readBody(req),content=clean(d.content,1000);if(!content)return json(res,400,{error:'Message vide.'});
+      const m={id:crypto.randomUUID(),groupId:id,author:me.username,content,createdAt:new Date().toISOString()};
+      db.groupMessages.push(m);if(db.groupMessages.length>10000)db.groupMessages=db.groupMessages.slice(-10000);saveDb();return json(res,201,{message:m});
+    }
+    if (req.method === 'POST' && url.pathname === '/api/v3/voice-messages') {
+      if(!me)return json(res,401,{error:'Connexion obligatoire.'});
+      const d=await readBody(req),peer=db.users.find(u=>u.username.toLowerCase()===clean(d.to,24).toLowerCase());
+      const media=db.media.find(m=>m.id===clean(d.mediaId,64)&&m.ownerId===me.id&&m.type.startsWith('audio/'));
+      if(!peer||peer.id===me.id||!isFriend(me.id,peer.id))return json(res,403,{error:'Messages vocaux réservés aux amis confirmés.'});
+      if(!media)return json(res,400,{error:'Fichier vocal introuvable.'});
+      const m={id:crypto.randomUUID(),from:me.id,to:peer.id,mediaId:media.id,createdAt:new Date().toISOString()};
+      db.voiceMessages.push(m);saveDb();return json(res,201,{message:{id:m.id,from:me.username,mediaUrl:'/media/'+media.id,createdAt:m.createdAt}});
+    }
+    if (req.method === 'GET' && url.pathname === '/api/v3/voice-messages') {
+      if(!me)return json(res,401,{error:'Connexion obligatoire.'});
+      const peer=db.users.find(u=>u.username.toLowerCase()===clean(url.searchParams.get('with'),24).toLowerCase());
+      if(!peer||(!isFriend(me.id,peer.id)&&peer.id!==me.id))return json(res,403,{error:'Conversation réservée aux amis.'});
+      return json(res,200,{messages:db.voiceMessages.filter(m=>(m.from===me.id&&m.to===peer.id)||(m.from===peer.id&&m.to===me.id)).map(m=>({id:m.id,from:db.users.find(u=>u.id===m.from)?.username||'Membre',mediaUrl:'/media/'+m.mediaId,createdAt:m.createdAt}))});
+    }
+    if (req.method === 'POST' && url.pathname === '/api/v3/calls/signal') {
+      if(!me)return json(res,401,{error:'Connexion obligatoire.'});
+      const d=await readBody(req),peer=db.users.find(u=>u.username.toLowerCase()===clean(d.to,24).toLowerCase()),sig=d.signal;
+      if(!peer||peer.id===me.id||!isFriend(me.id,peer.id))return json(res,403,{error:'Appels réservés aux amis confirmés.'});
+      if(!sig||!['offer','answer','candidate','hangup'].includes(sig.type)||JSON.stringify(sig).length>12000)return json(res,400,{error:'Signal invalide.'});
+      db.callSignals=db.callSignals.filter(x=>x.createdAt>Date.now()-120000);db.callSignals.push({id:crypto.randomUUID(),from:me.id,to:peer.id,signal:sig,createdAt:Date.now()});saveDb();return json(res,201,{ok:true});
+    }
+    if (req.method === 'GET' && url.pathname === '/api/v3/calls/signals') {
+      if(!me)return json(res,401,{error:'Connexion obligatoire.'});
+      const items=db.callSignals.filter(x=>x.to===me.id).map(x=>({id:x.id,from:db.users.find(u=>u.id===x.from)?.username||'Membre',signal:x.signal}));
+      db.callSignals=db.callSignals.filter(x=>x.to!==me.id);if(items.length)saveDb();return json(res,200,{signals:items});
+    }
+    if (req.method === 'POST' && url.pathname === '/api/v3/albums') {
+      if(!me)return json(res,401,{error:'Connexion obligatoire.'});
+      const d=await readBody(req),name=clean(d.name,48),ids=Array.isArray(d.mediaIds)?[...new Set(d.mediaIds)].slice(0,100):[];
+      if(name.length<2||!ids.length||ids.some(id=>!db.media.some(m=>m.id===id&&m.ownerId===me.id)))return json(res,400,{error:'Nom ou médias de l’album invalides.'});
+      const a={id:crypto.randomUUID(),ownerId:me.id,name,mediaIds:ids,createdAt:new Date().toISOString()};db.albums.push(a);saveDb();return json(res,201,{album:{id:a.id,name:a.name,count:ids.length,private:true}});
+    }
+    if (req.method === 'GET' && url.pathname === '/api/v3/albums') {
+      if(!me)return json(res,401,{error:'Connexion obligatoire.'});
+      return json(res,200,{albums:db.albums.filter(a=>a.ownerId===me.id).map(a=>({id:a.id,name:a.name,count:a.mediaIds.length,private:true,media:a.mediaIds.map(id=>db.media.find(m=>m.id===id)).filter(Boolean).map(m=>({url:'/media/'+m.id,type:m.type}))}))});
+    }
+    if (req.method === 'GET' && url.pathname === '/api/v3/discover') {
+      const lat=Number(url.searchParams.get('lat')),lon=Number(url.searchParams.get('lon'));
+      if(!Number.isFinite(lat)||Math.abs(lat)>90||!Number.isFinite(lon)||Math.abs(lon)>180)return json(res,400,{error:'Position invalide.'});
+      const posts=db.posts.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&(!db.users.find(u=>u.id===p.userId)?.private||(me&&isFriend(me.id,p.userId)))).map(p=>({id:p.id,author:p.author,content:p.content,lat:p.lat,lon:p.lon}));
+      return json(res,200,{posts});
+    }
+    if (req.method === 'POST' && url.pathname === '/api/v3/translate') {
+      const d=await readBody(req),value=clean(d.text,4000),target=clean(d.target,12),endpoint=process.env.LIBRETRANSLATE_URL;
+      if(!value||!/^[a-z]{2,3}(-[A-Z]{2})?$/.test(target))return json(res,400,{error:'Texte ou langue cible invalide.'});
+      if(!endpoint)return json(res,503,{error:'Traduction indisponible : configure LIBRETRANSLATE_URL sur Render.'});
+      const response=await fetch(endpoint.replace(/\/$/,'')+'/translate',{method:'POST',headers:{'Content-Type':'application/json',...(process.env.LIBRETRANSLATE_API_KEY?{'Authorization':'Bearer '+process.env.LIBRETRANSLATE_API_KEY}:{})},body:JSON.stringify({q:value,source:'auto',target,format:'text'})});
+      if(!response.ok)return json(res,502,{error:'Service de traduction temporairement indisponible.'});
+      const result=await response.json();return json(res,200,{translatedText:clean(result.translatedText,5000)});
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/media') {
       if (!me) return json(res, 401, { error: 'Connecte-toi pour envoyer une photo ou vidéo.' });
       const type = String(req.headers['content-type'] || '').split(';')[0].toLowerCase();
-      const extensions = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'video/mp4': '.mp4', 'video/webm': '.webm' };
-      if (!extensions[type]) return json(res, 415, { error: 'Format accepté : JPG, PNG, WEBP, MP4 ou WEBM.' });
+      const extensions = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'video/mp4': '.mp4', 'video/webm': '.webm', 'audio/webm': '.webm', 'audio/ogg': '.ogg', 'audio/mp4': '.m4a' };
+      if (!extensions[type]) return json(res, 415, { error: 'Format accepté : JPG, PNG, WEBP, MP4, WEBM ou audio WEBM/OGG/M4A.' });
       const buffer = await readBinary(req, MAX_MEDIA);
       if (!buffer.length) return json(res, 400, { error: 'Fichier vide.' });
       fs.mkdirSync(MEDIA_DIR, { recursive: true, mode: 0o700 });
@@ -295,7 +374,7 @@ const server = http.createServer(async (req, res) => {
       const media = data.mediaId ? db.media.find(m => m.id === clean(data.mediaId, 64) && m.ownerId === me.id) : null;
       if (!content && !media) return json(res, 400, { error: 'Ajoute un texte, une photo ou une vidéo.' });
       if (data.mediaId && !media) return json(res, 400, { error: 'Média introuvable ou non autorisé.' });
-      db.posts.unshift({ id: crypto.randomUUID(), userId: me.id, author: me.username, content, mediaId: media ? media.id : null, createdAt: new Date().toISOString() });
+      const lat=Number(data.lat),lon=Number(data.lon);const geo=Number.isFinite(lat)&&Math.abs(lat)<=90&&Number.isFinite(lon)&&Math.abs(lon)<=180?{lat,lon}:{};db.posts.unshift({ id: crypto.randomUUID(), userId: me.id, author: me.username, content, mediaId: media ? media.id : null, ...geo, createdAt: new Date().toISOString() });
       if (db.posts.length > 500) db.posts.length = 500;
       saveDb();
       return json(res, 201, { posts: db.posts.filter(p => { const owner = db.users.find(u => u.id === p.userId); return owner && (!owner.private || owner.id === me.id || isFriend(me.id, owner.id)); }).slice(0,100).map(p => { const m=db.media.find(x=>x.id===p.mediaId); return {id:p.id,author:p.author,content:p.content,createdAt:p.createdAt,media:m?{url:'/media/'+m.id,type:m.type}:null,comments:db.comments.filter(c=>c.postId===p.id).map(c=>({author:c.author,content:c.content,createdAt:c.createdAt}))}; }) });

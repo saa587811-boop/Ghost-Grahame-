@@ -295,7 +295,7 @@ const server = http.createServer(async (req, res) => {
     fs.readFile(filePath, (error, content) => {
       if (error) return json(res, 404, { error: 'Page introuvable.' });
       const ext = path.extname(filePath);
-      const types = { '.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml' };
+      const types = { '.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.webmanifest':'application/manifest+json; charset=utf-8' };
       res.statusCode = 200; res.setHeader('Content-Type', types[ext] || 'application/octet-stream');
       if (req.method === 'HEAD') return res.end();
       res.end(content);

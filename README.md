@@ -49,3 +49,22 @@ Le dépôt inclut une vérification automatique de syntaxe Node.js pour le serve
 ## État
 
 Version de présentation : **1.0.0**. Cette documentation décrit les fonctionnalités de l'interface actuelle ; elle ne constitue pas une certification de sécurité ni une confirmation de déploiement en production.
+
+
+## GhostGram V3
+
+- Fil de vidéos vertical avec défilement aimanté.
+- Filtres photo/vidéo sur les aperçus et la prévisualisation caméra.
+- Messages vocaux réservés aux amis confirmés.
+- Appels audio/vidéo via WebRTC et signalisation serveur (un serveur TURN peut être nécessaire selon les réseaux).
+- Groupes privés avec messagerie réservée aux membres.
+- Traduction automatique par LibreTranslate.
+- Albums privés accessibles uniquement à leur propriétaire.
+- Carte de découverte géolocalisée, avec autorisation demandée au moment de l’action.
+- Mode clair/sombre mémorisé localement.
+
+### Configuration de la traduction
+
+Définir `LIBRETRANSLATE_URL` dans les variables d’environnement Render. Si le service demande une clé, définir aussi `LIBRETRANSLATE_API_KEY`. Sans ces variables, l’interface indique clairement que la traduction n’est pas configurée.
+
+Les publications ne sont visibles sur la carte que si elles contiennent des coordonnées valides ; la géolocalisation n’est pas collectée en arrière-plan.

@@ -29,11 +29,11 @@ const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const sessions = new Map();
 const authAttempts = new Map();
 const newsCache = new Map();
-let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], musicTracks: [], directMessages: [], pushTokens: [] };
+let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], musicTracks: [], directMessages: [], pushTokens: [], securityAlerts: [], securityDevices: [] };
 
 try {
   const saved = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], musicTracks: [], directMessages: [], pushTokens: [], ...saved };
+  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], musicTracks: [], directMessages: [], pushTokens: [], securityAlerts: [], securityDevices: [], ...saved };
 } catch (error) {
   if (error.code !== 'ENOENT') console.error('Lecture des données impossible:', error.message);
 }
@@ -149,6 +149,44 @@ async function sendPushToUser(userId, title, body) {
   if (invalid.size) { db.pushTokens = db.pushTokens.filter(item => !invalid.has(item.token)); saveDb(); }
 }
 
+
+function securityFingerprint(req) {
+  const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+  const ua = clean(req.headers['user-agent'] || 'unknown', 300);
+  return crypto.createHash('sha256').update(ip + '|' + ua).digest('hex');
+}
+function recordSecurityAlert(userId, type, title, detail) {
+  if (!Array.isArray(db.securityAlerts)) db.securityAlerts = [];
+  const alert = { id: crypto.randomUUID(), userId, type, title, detail, createdAt: new Date().toISOString(), read: false };
+  db.securityAlerts.push(alert);
+  db.securityAlerts = db.securityAlerts.slice(-1000);
+  saveDb();
+  sendPushToUser(userId, title, detail).catch(error => console.error('Alerte sécurité Firebase:', error.message));
+}
+function recordSuccessfulLogin(user, req, isNewAccount = false) {
+  if (!Array.isArray(db.securityDevices)) db.securityDevices = [];
+  const fingerprint = securityFingerprint(req);
+  const known = db.securityDevices.some(item => item.userId === user.id && item.fingerprint === fingerprint);
+  db.securityDevices = db.securityDevices.filter(item => item.userId !== user.id || item.fingerprint !== fingerprint);
+  db.securityDevices.push({ userId: user.id, fingerprint, lastSeenAt: new Date().toISOString() });
+  db.securityDevices = db.securityDevices.slice(-1000);
+  saveDb();
+  if (!isNewAccount && !known) recordSecurityAlert(user.id, 'new_device', 'Nouvelle connexion à ton compte', 'Une connexion depuis un appareil ou navigateur non reconnu vient d’être détectée. Si ce n’est pas toi, déconnecte les autres sessions et change ton mot de passe.');
+}
+function recordFailedLogin(username) {
+  const user = db.users.find(item => item.username.toLowerCase() === username.toLowerCase());
+  if (!user) return;
+  if (!Array.isArray(db.securityAlerts)) db.securityAlerts = [];
+  const now = Date.now();
+  const recent = db.securityAlerts.filter(item => item.userId === user.id && item.type === 'failed_login' && now - Date.parse(item.createdAt) < 15 * 60 * 1000);
+  if (recent.length >= 1) return;
+  const count = (db.loginFailures || []).filter(item => item.userId === user.id && now - item.at < 15 * 60 * 1000).length + 1;
+  if (!Array.isArray(db.loginFailures)) db.loginFailures = [];
+  db.loginFailures = db.loginFailures.filter(item => now - item.at < 15 * 60 * 1000);
+  db.loginFailures.push({ userId: user.id, at: now });
+  if (count >= 5) recordSecurityAlert(user.id, 'failed_login', 'Tentatives de connexion suspectes', 'Plusieurs mots de passe incorrects ont été saisis pour ton compte en peu de temps. Vérifie que tu es bien à l’origine de ces tentatives.');
+}
+
 function limited(ip) {
   const entry = authAttempts.get(ip) || { count: 0, reset: Date.now() + 15 * 60 * 1000 };
   if (entry.reset < Date.now()) { entry.count = 0; entry.reset = Date.now() + 15 * 60 * 1000; }
@@ -205,6 +243,7 @@ const server = http.createServer(async (req, res) => {
         user = { id: crypto.randomUUID(), username, googleSub: profile.sub, email: profile.email, salt: null, passwordHash: null, bio: 'Nouveau membre GhostGram', avatar: '👤', private: false, friends: [], createdAt: new Date().toISOString() };
         db.users.push(user); saveDb();
       }
+      recordSuccessfulLogin(user, req, false);
       issueSession(user, res);
       return json(res, 200, { user: publicUser(user) });
     }
@@ -224,9 +263,12 @@ const server = http.createServer(async (req, res) => {
         db.users.push(user); saveDb();
       } else {
         if (!user || !crypto.timingSafeEqual(Buffer.from(passwordHash(password, user.salt), 'hex'), Buffer.from(user.passwordHash, 'hex'))) {
+          recordFailedLogin(username);
           return json(res, 401, { error: 'Pseudo ou mot de passe incorrect.' });
         }
       }
+      if (url.pathname.endsWith('/login')) recordSuccessfulLogin(user, req, false);
+      else recordSuccessfulLogin(user, req, true);
       issueSession(user, res);
       return json(res, 200, { user: publicUser(user) });
     }
@@ -472,6 +514,29 @@ const server = http.createServer(async (req, res) => {
 
 
     // GhostGram V12 : messagerie privée entre amis confirmés.
+
+
+    if (req.method === 'GET' && url.pathname === '/api/security/alerts') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const alerts = (db.securityAlerts || []).filter(item => item.userId === me.id).slice(-50).reverse();
+      return json(res, 200, { alerts });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/security/alerts/read') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      for (const alert of (db.securityAlerts || [])) if (alert.userId === me.id) alert.read = true;
+      saveDb(); return json(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/security/sessions/revoke-others') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const cookie = (req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('ghostgram_session='));
+      const currentSid = cookie ? decodeURIComponent(cookie.slice('ghostgram_session='.length)) : '';
+      let revoked = 0;
+      for (const [sid, session] of sessions.entries()) {
+        if (session.userId === me.id && sid !== currentSid) { sessions.delete(sid); revoked++; }
+      }
+      recordSecurityAlert(me.id, 'sessions_revoked', 'Sessions déconnectées', 'Les autres sessions actives de ton compte ont été fermées.');
+      return json(res, 200, { ok: true, revoked });
+    }
 
     if (req.method === 'POST' && url.pathname === '/api/push/register') {
       if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });

@@ -60,6 +60,6 @@
     });
     byId('gg-stats-refresh')?.addEventListener('click', loadStats);
     loadMusic();
-    if (document.cookie.includes('ghostgram_session=')) loadStats();
+    loadStats();
   });
 })();

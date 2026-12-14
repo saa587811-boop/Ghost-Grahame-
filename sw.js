@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='ghostgram-shell-v12-3';
+const CACHE='ghostgram-shell-v12-4';
 const SHELL=[
   '/',
   '/index.html',
@@ -29,7 +29,7 @@ self.addEventListener('activate',event=>{
 self.addEventListener('fetch',event=>{
   const request=event.request;
   const url=new URL(request.url);
-  if(request.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/api/')||url.pathname.startsWith('/media/'))return;
+  if(request.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/api/')||url.pathname.startsWith('/media/')||url.pathname.startsWith('/socket.io/'))return;
   if(request.mode==='navigate'){
     event.respondWith(
       fetch(request).then(response=>{

@@ -11,3 +11,15 @@
 .v3-color-swatches{display:flex;flex-wrap:wrap;gap:9px;margin-top:10px}
 .v3-color-swatches button{width:28px;height:28px;min-width:28px;padding:0;border-radius:50%;border:2px solid var(--text);background:var(--swatch);cursor:pointer}
 .v3-color-swatches button:focus-visible{outline:3px solid var(--violet);outline-offset:3px}
+
+/* GhostGram V12 — bibliothèque audio */
+.v3-music-box{grid-column:1/-1}
+.v3-music-list{display:grid;gap:8px;margin:12px 0}
+.v3-music-track{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,240px);gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:12px}
+.v3-music-track audio{width:100%;max-width:240px}
+.v3-music-upload{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.v3-music-upload h4{margin:0 0 8px}
+.v3-music-upload>input,.v3-music-upload .v3-row input,.v3-music-upload .v3-row select{min-width:0;flex:1}
+.v3-music-rights{display:flex;gap:8px;align-items:center;margin:10px 0;font-size:13px}
+.v3-music-rights input{width:auto;margin:0}
+@media(max-width:520px){.v3-music-track{grid-template-columns:1fr}.v3-music-track audio{max-width:none}}

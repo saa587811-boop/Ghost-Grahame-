@@ -107,3 +107,12 @@ Ces protections réduisent certains risques mais ne remplacent pas un audit de s
 - Les notifications sont automatiquement rechargées après la connexion.
 - Les liens vers le profil et les communautés redirigent vers la connexion lorsqu'une session est nécessaire.
 - Cache PWA renouvelé pour forcer le chargement des fichiers V4 actualisés.
+
+
+## GhostGram V12 — Studio créateur
+
+- Bibliothèque audio : ajout de fichiers WEBM, OGG ou M4A jusqu'à 30 Mo, avec confirmation obligatoire des droits d'utilisation avant publication dans le catalogue.
+- Lecteur audio intégré et catalogue filtré selon les règles de confidentialité des comptes.
+- Statistiques créateur : publications, commentaires reçus, stories actives, amis, vidéos et sons publiés. Les vues ne sont pas comptabilisées à ce stade.
+- Appels audio/vidéo privés entre amis déjà présents dans V3. La diffusion publique en direct à plusieurs spectateurs nécessite encore un service de streaming dédié et n'est pas activée.
+- Le projet contient une configuration Android/Capacitor ; la génération et la signature d'un APK restent une étape de compilation distincte.

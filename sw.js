@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='ghostgram-shell-v12';
+const CACHE='ghostgram-shell-v12-2';
 const SHELL=[
   '/',
   '/index.html',

@@ -18,11 +18,11 @@ const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const sessions = new Map();
 const authAttempts = new Map();
 const newsCache = new Map();
-let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [] };
+let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], directMessages: [], musicTracks: [] };
 
 try {
   const saved = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], ...saved };
+  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], directMessages: [], musicTracks: [], ...saved };
 } catch (error) {
   if (error.code !== 'ENOENT') console.error('Lecture des données impossible:', error.message);
 }
@@ -66,7 +66,8 @@ function canSeeMedia(media, viewer) {
   const story = db.stories.find(x => x.mediaId === media.id && x.expiresAt > Date.now());
   const voice = db.voiceMessages.some(x => x.mediaId === media.id && viewer && (x.from === viewer.id || x.to === viewer.id));
   const owner = db.users.find(u => u.id === media.ownerId);
-  return !!owner && (!owner.private || (viewer && (viewer.id === media.ownerId || isFriend(viewer.id, media.ownerId)))) && (!!post || !!story || !!voice || media.ownerId === (viewer && viewer.id));
+  const publicMusic = db.musicTracks.some(track => track.mediaId === media.id);
+  return !!owner && (publicMusic || ((!owner.private || (viewer && (viewer.id === media.ownerId || isFriend(viewer.id, media.ownerId)))) && (!!post || !!story || !!voice || media.ownerId === (viewer && viewer.id)));
 }
 function clean(value, max) { return typeof value === 'string' ? value.trim().slice(0, max) : ''; }
 function publicUser(user) {
@@ -116,7 +117,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; img-src 'self' data: https://api.qrserver.com https://*.googleusercontent.com; connect-src 'self' https://accounts.google.com; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline' https://unpkg.com; script-src 'self' 'unsafe-inline' https://accounts.google.com https://unpkg.com; frame-src https://accounts.google.com; img-src 'self' data: https://api.qrserver.com https://*.googleusercontent.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://accounts.google.com; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
   res.setHeader('Cache-Control', 'no-store');
   const url = new URL(req.url, 'http://localhost');
   const me = getSession(req);
@@ -244,6 +245,39 @@ const server = http.createServer(async (req, res) => {
       if (!me.friends.includes(from.id)) me.friends.push(from.id);
       if (!from.friends.includes(me.id)) from.friends.push(me.id);
       saveDb(); return json(res, 200, { message: 'Demande acceptée.' });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/messages') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const withName = clean(url.searchParams.get('with'), 24);
+      if (withName) {
+        const peer = db.users.find(u => u.username.toLowerCase() === withName.toLowerCase());
+        if (!peer || peer.id === me.id || !isFriend(me.id, peer.id)) return json(res, 403, { error: 'Les messages privés sont réservés aux amis confirmés.' });
+        const messages = (db.directMessages || []).filter(m => (m.from === me.id && m.to === peer.id) || (m.from === peer.id && m.to === me.id)).slice(-100).map(m => ({ from: db.users.find(u => u.id === m.from)?.username || 'Membre', content: m.content, createdAt: m.createdAt }));
+        return json(res, 200, { peer: peer.username, messages });
+      }
+      const grouped = new Map();
+      for (const m of (db.directMessages || []).filter(x => x.from === me.id || x.to === me.id)) {
+        const otherId = m.from === me.id ? m.to : m.from;
+        const other = db.users.find(u => u.id === otherId);
+        if (!other || !isFriend(me.id, otherId)) continue;
+        const previous = grouped.get(otherId);
+        if (!previous || new Date(m.createdAt) > new Date(previous.createdAt)) grouped.set(otherId, { username: other.username, lastMessage: m.content, createdAt: m.createdAt });
+      }
+      return json(res, 200, { threads: [...grouped.values()].sort((a,b) => new Date(b.createdAt)-new Date(a.createdAt)) });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/messages') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const data = await readBody(req), targetName = clean(data.to, 24), content = clean(data.content, 2000);
+      const peer = db.users.find(u => u.username.toLowerCase() === targetName.toLowerCase());
+      if (!peer || peer.id === me.id || !isFriend(me.id, peer.id)) return json(res, 403, { error: 'Tu peux écrire uniquement à un ami confirmé.' });
+      if (!content) return json(res, 400, { error: 'Écris un message avant de l’envoyer.' });
+      if (!Array.isArray(db.directMessages)) db.directMessages = [];
+      const item = { id: crypto.randomUUID(), from: me.id, to: peer.id, content, createdAt: new Date().toISOString() };
+      db.directMessages.push(item);
+      if (db.directMessages.length > 20000) db.directMessages = db.directMessages.slice(-20000);
+      saveDb();
+      return json(res, 201, { message: { from: me.username, content: item.content, createdAt: item.createdAt } });
     }
 
 
@@ -415,6 +449,26 @@ const server = http.createServer(async (req, res) => {
       }).map(post => ({ id: post.id, author: post.author, content: post.content, lat: post.lat, lon: post.lon }));
       return json(res, 200, { posts });
     }
+    if (req.method === 'GET' && url.pathname === '/api/v3/music') {
+      const query = clean(url.searchParams.get('q'), 80).toLowerCase();
+      const genre = clean(url.searchParams.get('genre'), 30).toLowerCase();
+      const tracks = (db.musicTracks || []).filter(track => {
+        const owner = db.users.find(u => u.id === track.ownerId);
+        return owner && (!query || [track.title, track.artist, track.country, owner.username].some(value => String(value || '').toLowerCase().includes(query))) && (!genre || track.genre.toLowerCase() === genre);
+      }).slice(-200).reverse().map(track => ({ id: track.id, title: track.title, artist: track.artist, genre: track.genre, country: track.country, addedBy: db.users.find(u => u.id === track.ownerId)?.username || 'Membre', audioUrl: '/media/' + track.mediaId }));
+      return json(res, 200, { tracks });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/v3/music') {
+      if (!me) return json(res, 401, { error: 'Connecte-toi pour ajouter un morceau.' });
+      const data = await readBody(req), media = db.media.find(item => item.id === clean(data.mediaId, 64) && item.ownerId === me.id && item.type.startsWith('audio/'));
+      const title = clean(data.title, 80), artist = clean(data.artist, 80), genre = clean(data.genre, 30) || 'Autre', country = clean(data.country, 50);
+      if (!media || !title || !artist) return json(res, 400, { error: 'Ajoute un fichier audio, un titre et un artiste.' });
+      if (data.hasRights !== true) return json(res, 400, { error: 'Confirme que tu détiens les droits nécessaires.' });
+      if (!Array.isArray(db.musicTracks)) db.musicTracks = [];
+      const track = { id: crypto.randomUUID(), ownerId: me.id, mediaId: media.id, title, artist, genre, country, createdAt: new Date().toISOString() };
+      db.musicTracks.push(track); saveDb();
+      return json(res, 201, { track: { id: track.id, title, artist, genre, country, addedBy: me.username, audioUrl: '/media/' + media.id } });
+    }
     if (req.method === 'POST' && url.pathname === '/api/v3/translate') {
       const d=await readBody(req),value=clean(d.text,4000),target=clean(d.target,12),endpoint=process.env.LIBRETRANSLATE_URL;
       if(!value||!/^[a-z]{2,3}(-[A-Z]{2})?$/.test(target))return json(res,400,{error:'Texte ou langue cible invalide.'});
@@ -468,6 +522,17 @@ const server = http.createServer(async (req, res) => {
       if (!content) return json(res,400,{error:'Écris un commentaire.'});
       const comment={id:crypto.randomUUID(),postId,userId:me.id,author:me.username,content,createdAt:new Date().toISOString()};
       db.comments.push(comment); saveDb(); return json(res,201,{comment});
+    }
+    if (req.method === 'GET' && url.pathname === '/api/v3/discover') {
+      if (!me) return json(res, 401, { error: 'Connecte-toi pour découvrir les publications proches.' });
+      const lat = Number(url.searchParams.get('lat')), lon = Number(url.searchParams.get('lon'));
+      if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) return json(res, 400, { error: 'Coordonnées invalides.' });
+      const posts = db.posts.filter(p => {
+        if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon) || distanceKm(lat, lon, p.lat, p.lon) > 25) return false;
+        const owner = db.users.find(u => u.id === p.userId);
+        return owner && (!owner.private || owner.id === me.id || isFriend(me.id, owner.id));
+      }).slice(0, 100).map(p => ({ id: p.id, author: p.author, content: p.content.slice(0, 180), lat: p.lat, lon: p.lon, createdAt: p.createdAt }));
+      return json(res, 200, { posts, radiusKm: 25 });
     }
     if (req.method === 'GET' && url.pathname === '/api/posts') {
       const visible = db.posts.filter(p => {

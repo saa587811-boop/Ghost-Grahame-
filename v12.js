@@ -1,0 +1,65 @@
+'use strict';
+(() => {
+  const byId = id => document.getElementById(id);
+  const apiCall = async (path, options = {}) => {
+    const response = await fetch(path, { credentials: 'same-origin', ...options,
+      headers: { ...(options.body && typeof options.body === 'string' ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) } });
+    const data = await response.json().catch(() => ({ error: 'Réponse serveur invalide.' }));
+    if (!response.ok) throw new Error(data.error || 'Une erreur est survenue.');
+    return data;
+  };
+  const status = (id, value, error = false) => { const el = byId(id); if (el) { el.textContent = value; el.classList.toggle('error', error); } };
+  async function loadMusic() {
+    const box = byId('gg-music-list');
+    if (!box) return;
+    try {
+      const data = await apiCall('/api/music');
+      box.replaceChildren();
+      if (!data.tracks.length) { box.textContent = 'Aucun son dans la bibliothèque pour le moment.'; return; }
+      for (const track of data.tracks) {
+        const item = document.createElement('div'); item.className = 'gg-track';
+        const title = document.createElement('strong'); title.textContent = track.title + ' — ' + track.artist;
+        const by = document.createElement('div'); by.className = 'small-note'; by.textContent = 'Ajouté par @' + track.author;
+        const audio = document.createElement('audio'); audio.controls = true; audio.preload = 'none'; audio.src = track.mediaUrl;
+        item.append(title, by, audio); box.append(item);
+      }
+    } catch (error) { box.textContent = error.message; }
+  }
+  async function loadStats() {
+    try {
+      const data = await apiCall('/api/me/stats');
+      for (const [key, value] of Object.entries(data.stats)) {
+        const el = byId('gg-stat-' + (key === 'commentsReceived' ? 'comments' : key));
+        if (el) el.textContent = String(value);
+      }
+      status('gg-stats-status', 'Statistiques actualisées.');
+    } catch (error) { status('gg-stats-status', error.message, true); }
+  }
+  async function uploadAudio() {
+    const file = byId('gg-track-file')?.files?.[0];
+    const title = byId('gg-track-title')?.value.trim();
+    const artist = byId('gg-track-artist')?.value.trim();
+    if (!file) throw new Error('Choisis un fichier audio.');
+    if (!['audio/webm', 'audio/ogg', 'audio/mp4'].includes(file.type)) throw new Error('Format audio accepté : WEBM, OGG ou M4A.');
+    if (file.size > 30 * 1024 * 1024) throw new Error('Le fichier audio dépasse 30 Mo.');
+    if (!title) throw new Error('Indique le titre du son.');
+    if (!byId('gg-track-rights').checked) throw new Error('Confirme les droits d’utilisation du son.');
+    const upload = await fetch('/api/media', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': file.type }, body: file });
+    const media = await upload.json().catch(() => ({}));
+    if (!upload.ok) throw new Error(media.error || 'Envoi audio impossible.');
+    await apiCall('/api/music', { method: 'POST', body: JSON.stringify({ mediaId: media.media.id, title, artist, rightsConfirmed: true }) });
+    byId('gg-track-title').value = ''; byId('gg-track-artist').value = ''; byId('gg-track-file').value = ''; byId('gg-track-rights').checked = false;
+    status('gg-track-status', 'Son ajouté à la bibliothèque GhostGram.');
+    await loadMusic(); await loadStats();
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    byId('gg-track-upload')?.addEventListener('click', async () => {
+      const button = byId('gg-track-upload'); button.disabled = true;
+      try { await uploadAudio(); } catch (error) { status('gg-track-status', error.message, true); }
+      finally { button.disabled = false; }
+    });
+    byId('gg-stats-refresh')?.addEventListener('click', loadStats);
+    loadMusic();
+    if (document.cookie.includes('ghostgram_session=')) loadStats();
+  });
+})();

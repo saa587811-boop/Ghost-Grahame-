@@ -18,11 +18,11 @@ const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const sessions = new Map();
 const authAttempts = new Map();
 const newsCache = new Map();
-let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [] };
+let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], musicTracks: [] };
 
 try {
   const saved = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], ...saved };
+  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], musicTracks: [], ...saved };
 } catch (error) {
   if (error.code !== 'ENOENT') console.error('Lecture des données impossible:', error.message);
 }
@@ -65,8 +65,9 @@ function canSeeMedia(media, viewer) {
   const post = db.posts.find(p => p.mediaId === media.id);
   const story = db.stories.find(x => x.mediaId === media.id && x.expiresAt > Date.now());
   const voice = db.voiceMessages.some(x => x.mediaId === media.id && viewer && (x.from === viewer.id || x.to === viewer.id));
+  const music = db.musicTracks.some(x => x.mediaId === media.id);
   const owner = db.users.find(u => u.id === media.ownerId);
-  return !!owner && (!owner.private || (viewer && (viewer.id === media.ownerId || isFriend(viewer.id, media.ownerId)))) && (!!post || !!story || !!voice || media.ownerId === (viewer && viewer.id));
+  return !!owner && (!owner.private || (viewer && (viewer.id === media.ownerId || isFriend(viewer.id, media.ownerId)))) && (!!post || !!story || !!voice || !!music || media.ownerId === (viewer && viewer.id));
 }
 function clean(value, max) { return typeof value === 'string' ? value.trim().slice(0, max) : ''; }
 function publicUser(user) {
@@ -422,6 +423,46 @@ const server = http.createServer(async (req, res) => {
       const response=await fetch(endpoint.replace(/\/$/,'')+'/translate',{method:'POST',headers:{'Content-Type':'application/json',...(process.env.LIBRETRANSLATE_API_KEY?{'Authorization':'Bearer '+process.env.LIBRETRANSLATE_API_KEY}:{})},body:JSON.stringify({q:value,source:'auto',target,format:'text',...(process.env.LIBRETRANSLATE_API_KEY?{api_key:process.env.LIBRETRANSLATE_API_KEY}:{})})});
       if(!response.ok)return json(res,502,{error:'Service de traduction temporairement indisponible.'});
       const result=await response.json();return json(res,200,{translatedText:clean(result.translatedText,5000)});
+    }
+
+
+    // GhostGram V12 : bibliothèque audio avec confirmation des droits d'utilisation.
+    if (req.method === 'GET' && url.pathname === '/api/music') {
+      const tracks = (db.musicTracks || []).filter(track => {
+        const owner = db.users.find(user => user.id === track.userId);
+        return owner && (!owner.private || (me && (me.id === owner.id || isFriend(me.id, owner.id))));
+      }).slice(-100).reverse().map(track => ({
+        id: track.id, title: track.title, artist: track.artist,
+        author: db.users.find(user => user.id === track.userId)?.username || 'Membre',
+        mediaUrl: '/media/' + track.mediaId, createdAt: track.createdAt
+      }));
+      return json(res, 200, { tracks });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/music') {
+      if (!me) return json(res, 401, { error: 'Connecte-toi pour ajouter un son.' });
+      const data = await readBody(req);
+      const media = db.media.find(item => item.id === clean(data.mediaId, 64) && item.ownerId === me.id);
+      const title = clean(data.title, 50), artist = clean(data.artist, 50) || me.username;
+      if (!media || !media.type.startsWith('audio/')) return json(res, 400, { error: 'Choisis un fichier audio que tu as envoyé.' });
+      if (!title) return json(res, 400, { error: 'Indique le titre du son.' });
+      if (data.rightsConfirmed !== true) return json(res, 400, { error: 'Confirme que tu possèdes les droits ou l’autorisation d’utiliser ce son.' });
+      if (!Array.isArray(db.musicTracks)) db.musicTracks = [];
+      const track = { id: crypto.randomUUID(), userId: me.id, mediaId: media.id, title, artist, createdAt: new Date().toISOString() };
+      db.musicTracks.unshift(track); saveDb();
+      return json(res, 201, { track: { id: track.id, title, artist, author: me.username, mediaUrl: '/media/' + media.id, createdAt: track.createdAt } });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/me/stats') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const posts = db.posts.filter(post => post.userId === me.id);
+      const postIds = new Set(posts.map(post => post.id));
+      return json(res, 200, { stats: {
+        posts: posts.length,
+        commentsReceived: db.comments.filter(comment => postIds.has(comment.postId) && comment.userId !== me.id).length,
+        activeStories: db.stories.filter(story => story.userId === me.id && story.expiresAt > Date.now()).length,
+        friends: me.friends.length,
+        videos: posts.filter(post => { const media = db.media.find(item => item.id === post.mediaId); return media && media.type.startsWith('video/'); }).length,
+        music: (db.musicTracks || []).filter(track => track.userId === me.id).length
+      }});
     }
 
     if (req.method === 'POST' && url.pathname === '/api/media') {

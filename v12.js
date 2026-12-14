@@ -37,6 +37,7 @@
   }
 
   let activePeer = '';
+  let realtimeSocket = null;
   async function loadDirectMessages() {
     const peer = byId('gg-dm-peer')?.value.trim();
     if (!peer) throw new Error('Saisis le pseudo de ton ami.');
@@ -79,6 +80,15 @@
     await loadMusic(); await loadStats();
   }
   document.addEventListener('DOMContentLoaded', () => {
+    if (typeof window.io === 'function') {
+      realtimeSocket = window.io({ transports: ['websocket', 'polling'], withCredentials: true });
+      realtimeSocket.on('message:new', payload => {
+        if (activePeer && payload.from === activePeer) loadDirectMessages().catch(() => {});
+        const event = new CustomEvent('ghostgram:message', { detail: payload });
+        window.dispatchEvent(event);
+      });
+      realtimeSocket.on('connect_error', error => console.info('Messagerie temps réel non connectée:', error.message));
+    }
     byId('gg-track-upload')?.addEventListener('click', async () => {
       const button = byId('gg-track-upload'); button.disabled = true;
       try { await uploadAudio(); } catch (error) { status('gg-track-status', error.message, true); }

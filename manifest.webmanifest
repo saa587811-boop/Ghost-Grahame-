@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "GhostGram",
+  "name": "GhostGram V12",
   "short_name": "GhostGram",
-  "description": "Ton réseau social privé pour partager tes moments avec tes amis.",
+  "description": "GhostGram V12 — ton réseau social pour partager, découvrir et rester connecté au monde.",
   "lang": "fr-FR",
   "start_url": "/",
   "scope": "/",

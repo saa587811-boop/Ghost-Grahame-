@@ -8,5 +8,32 @@ let pc=null,local=null,peer='',poll=null,pendingCandidates=[],pollBusy=false;asy
 async function loadGroups(){try{const d=await api('/api/v3/communities'),box=$('v3-groups');box.replaceChildren();for(const g of d.communities){const b=document.createElement('button');b.className='ghost-button';b.textContent=(g.joined?'Ouvrir ':'Rejoindre ')+g.name+' · '+g.members+' membres';b.onclick=async()=>{if(!g.joined)await api('/api/v3/groups/'+g.id+'/join',{method:'POST'});await loadGroups();openGroup(g);};box.append(b);}}catch{}}$('v3-create-group').onclick=async()=>{try{await api('/api/v3/groups',{method:'POST',body:JSON.stringify({name:$('v3-group-name').value,description:$('v3-group-description').value})});$('v3-group-name').value='';await loadGroups();}catch(e){alert(e.message);}};let group=null;async function openGroup(g){group=g;$('v3-group-chat').hidden=false;await loadGroupMessages();}async function loadGroupMessages(){const d=await api('/api/v3/groups/'+group.id+'/messages'),box=$('v3-group-messages');box.replaceChildren();for(const m of d.messages){const p=document.createElement('p');p.textContent=m.author+': '+m.content;box.append(p);}}$('v3-send-group-message').onclick=async()=>{try{if(!group)throw Error('Choisis un groupe.');await api('/api/v3/groups/'+group.id+'/messages',{method:'POST',body:JSON.stringify({content:$('v3-group-message').value})});$('v3-group-message').value='';await loadGroupMessages();}catch(e){alert(e.message);}};
 $('v3-translate').onclick=async()=>{try{const d=await api('/api/v3/translate',{method:'POST',body:JSON.stringify({text:$('v3-translate-text').value,target:$('v3-target-language').value})});say('v3-translated',d.translatedText);}catch(e){say('v3-translated',e.message);}};
 async function loadAlbums(){try{const d=await api('/api/v3/albums'),box=$('v3-albums');box.replaceChildren();for(const a of d.albums){const c=document.createElement('div');c.textContent='🔒 '+a.name+' · '+a.count+' médias';for(const m of a.media){const el=document.createElement(m.type.startsWith('video/')?'video':'img');el.src=m.url;el.className='album-media';if(el.tagName==='VIDEO')el.controls=true;c.append(el);}box.append(c);}}catch{}}$('v3-create-album').onclick=async()=>{try{const files=[...$('v3-album-files').files];if(!files.length)throw Error('Choisis des photos ou vidéos.');const media=[];for(const f of files)media.push(await upload(f));await api('/api/v3/albums',{method:'POST',body:JSON.stringify({name:$('v3-album-name').value,mediaIds:media.map(x=>x.id)})});$('v3-album-files').value='';await loadAlbums();}catch(e){alert(e.message);}};
-$('v3-discover').onclick=()=>{if(!navigator.geolocation){say('v3-map-results','Géolocalisation indisponible.');return;}say('v3-map-results','Recherche de ta position…');navigator.geolocation.getCurrentPosition(async pos=>{try{const d=await api('/api/v3/discover?lat='+pos.coords.latitude+'&lon='+pos.coords.longitude),box=$('v3-map-results');box.replaceChildren();if(!d.posts.length){box.textContent='Aucune publication géolocalisée à découvrir.';return;}for(const p of d.posts){const a=document.createElement('a');a.className='map-link';a.href='https://www.openstreetmap.org/?mlat='+p.lat+'&mlon='+p.lon+'#map=14/'+p.lat+'/'+p.lon;a.target='_blank';a.rel='noopener';a.textContent='@'+p.author+' · '+p.content+' — voir la carte';box.append(a);}}catch(e){say('v3-map-results',e.message);}},()=>say('v3-map-results','Position refusée ou indisponible.'),{timeout:10000,maximumAge:60000});};
+let discoverMap=null,discoverMarkers=[];
+$('v3-discover').onclick=()=>{
+ const status=$('v3-map-status'),links=$('v3-map-results'),mapElement=$('v3-map');
+ if(!navigator.geolocation){status.textContent='La géolocalisation n’est pas disponible sur cet appareil.';return;}
+ if(!window.L){status.textContent='La carte ne peut pas se charger. Vérifie ta connexion puis actualise.';return;}
+ status.textContent='En attente de ton autorisation de géolocalisation…';links.replaceChildren();
+ navigator.geolocation.getCurrentPosition(async pos=>{
+  const lat=pos.coords.latitude,lon=pos.coords.longitude;
+  try{
+   const d=await api('/api/v3/discover?lat='+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lon));
+   mapElement.hidden=false;
+   if(!discoverMap){discoverMap=L.map(mapElement).setView([lat,lon],13);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(discoverMap);}
+   discoverMap.setView([lat,lon],13);discoverMarkers.forEach(marker=>marker.remove());discoverMarkers=[];
+   L.circleMarker([lat,lon],{radius:9,color:'#ff5ca8',fillColor:'#ff5ca8',fillOpacity:.9}).addTo(discoverMap).bindPopup('Ta position (visible uniquement sur ton appareil)');
+   links.replaceChildren();
+   if(!d.posts.length){status.textContent='Carte centrée sur toi. Aucune publication géolocalisée visible dans un rayon de 25 km.';setTimeout(()=>discoverMap.invalidateSize(),100);return;}
+   d.posts.forEach(p=>{
+    const marker=L.marker([p.lat,p.lon]).addTo(discoverMap).bindPopup('<strong>@'+escapeHtml(p.author)+'</strong><br>'+escapeHtml(p.content||'Publication'));
+    discoverMarkers.push(marker);
+    const a=document.createElement('a');a.className='map-link';a.href='#v3-map';a.textContent='@'+p.author+' · '+(p.content||'Publication sans texte').slice(0,90)+' — voir le point';
+    a.addEventListener('click',event=>{event.preventDefault();discoverMap.setView([p.lat,p.lon],16);marker.openPopup();});
+    links.append(a);
+   });
+   status.textContent=d.posts.length+' publication(s) visible(s) dans un rayon de 25 km.';
+   setTimeout(()=>discoverMap.invalidateSize(),100);
+  }catch(e){status.textContent=e.message;}
+ },()=>{status.textContent='Position refusée ou indisponible. Autorise la localisation pour utiliser la carte.';},{enableHighAccuracy:false,timeout:12000,maximumAge:60000});
+};
 })();

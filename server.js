@@ -5,7 +5,18 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { OAuth2Client } = require('google-auth-library');
+const { Server: SocketServer } = require('socket.io');
+const { createClient } = require('@supabase/supabase-js');
+const firebaseAdmin = require('firebase-admin');
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+const supabase = process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
+  ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+  : null;
+if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON && !firebaseAdmin.apps.length) {
+  try {
+    firebaseAdmin.initializeApp({ credential: firebaseAdmin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON)) });
+  } catch (error) { console.error('Configuration Firebase invalide:', error.message); }
+}
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = __dirname;
@@ -18,11 +29,11 @@ const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const sessions = new Map();
 const authAttempts = new Map();
 const newsCache = new Map();
-let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], musicTracks: [], directMessages: [] };
+let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], musicTracks: [], directMessages: [], pushTokens: [] };
 
 try {
   const saved = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], musicTracks: [], directMessages: [], ...saved };
+  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], musicTracks: [], directMessages: [], pushTokens: [], ...saved };
 } catch (error) {
   if (error.code !== 'ENOENT') console.error('Lecture des données impossible:', error.message);
 }
@@ -106,6 +117,38 @@ function issueSession(user, res) {
 function passwordHash(password, salt) {
   return crypto.scryptSync(password, salt, 64).toString('hex');
 }
+
+async function persistDirectMessage(message) {
+  if (!supabase) return;
+  const { error } = await supabase.from('direct_messages').upsert({
+    id: message.id, sender_id: message.from, recipient_id: message.to,
+    content: message.content, media_id: message.mediaId || null, created_at: message.createdAt
+  });
+  if (error) throw new Error('Enregistrement Supabase impossible: ' + error.message);
+}
+async function loadDirectMessagesFromSupabase(a, b) {
+  if (!supabase) return null;
+  const { data, error } = await supabase.from('direct_messages')
+    .select('id,sender_id,recipient_id,content,media_id,created_at')
+    .or('and(sender_id.eq.' + a + ',recipient_id.eq.' + b + '),and(sender_id.eq.' + b + ',recipient_id.eq.' + a + ')')
+    .order('created_at', { ascending: true }).limit(100);
+  if (error) throw new Error('Lecture Supabase impossible: ' + error.message);
+  return data || [];
+}
+async function sendPushToUser(userId, title, body) {
+  if (!firebaseAdmin.apps.length) return;
+  const tokens = (db.pushTokens || []).filter(item => item.userId === userId).map(item => item.token);
+  if (!tokens.length) return;
+  const result = await firebaseAdmin.messaging().sendEachForMulticast({
+    tokens, notification: { title, body },
+    data: { type: 'direct_message' },
+    android: { priority: 'high', notification: { channelId: 'ghostgram_messages' } }
+  });
+  const invalid = new Set(result.responses.map((response, index) => !response.success &&
+    ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'].includes(response.error?.code) ? tokens[index] : null).filter(Boolean));
+  if (invalid.size) { db.pushTokens = db.pushTokens.filter(item => !invalid.has(item.token)); saveDb(); }
+}
+
 function limited(ip) {
   const entry = authAttempts.get(ip) || { count: 0, reset: Date.now() + 15 * 60 * 1000 };
   if (entry.reset < Date.now()) { entry.count = 0; entry.reset = Date.now() + 15 * 60 * 1000; }
@@ -118,7 +161,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com https://www.openstreetmap.org; img-src 'self' data: https://api.qrserver.com https://*.googleusercontent.com; connect-src 'self' https://accounts.google.com; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com https://www.openstreetmap.org; img-src 'self' data: https://api.qrserver.com https://*.googleusercontent.com; connect-src 'self' https://accounts.google.com wss:; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
   res.setHeader('Cache-Control', 'no-store');
   const url = new URL(req.url, 'http://localhost');
   const me = getSession(req);
@@ -429,14 +472,31 @@ const server = http.createServer(async (req, res) => {
 
 
     // GhostGram V12 : messagerie privée entre amis confirmés.
+
+    if (req.method === 'POST' && url.pathname === '/api/push/register') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const data = await readBody(req), token = clean(data.token, 4096), platform = clean(data.platform, 20);
+      if (token.length < 20 || !['android', 'web'].includes(platform)) return json(res, 400, { error: 'Jeton de notification invalide.' });
+      if (!Array.isArray(db.pushTokens)) db.pushTokens = [];
+      db.pushTokens = db.pushTokens.filter(item => item.token !== token);
+      db.pushTokens.push({ userId: me.id, token, platform, createdAt: new Date().toISOString() });
+      saveDb(); return json(res, 201, { ok: true });
+    }
+    if (req.method === 'DELETE' && url.pathname === '/api/push/register') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const data = await readBody(req);
+      db.pushTokens = (db.pushTokens || []).filter(item => !(item.userId === me.id && item.token === clean(data.token, 4096)));
+      saveDb(); return json(res, 200, { ok: true });
+    }
     if (req.method === 'GET' && url.pathname === '/api/messages') {
       if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
       const username = clean(url.searchParams.get('with'), 24);
       const peer = db.users.find(user => user.username.toLowerCase() === username.toLowerCase());
       if (!peer || peer.id === me.id || !isFriend(me.id, peer.id)) return json(res, 403, { error: 'La messagerie privée est réservée aux amis confirmés.' });
-      const messages = (db.directMessages || []).filter(item =>
-        (item.from === me.id && item.to === peer.id) || (item.from === peer.id && item.to === me.id)
-      ).slice(-100).map(item => {
+      const stored = await loadDirectMessagesFromSupabase(me.id, peer.id);
+      const source = stored ? stored.map(item => ({ id: item.id, from: item.sender_id, to: item.recipient_id, content: item.content, mediaId: item.media_id, createdAt: item.created_at })) :
+        (db.directMessages || []).filter(item => (item.from === me.id && item.to === peer.id) || (item.from === peer.id && item.to === me.id)).slice(-100);
+      const messages = source.map(item => {
         const media = item.mediaId && db.media.find(file => file.id === item.mediaId);
         return { id: item.id, author: db.users.find(user => user.id === item.from)?.username || 'Membre',
           mine: item.from === me.id, content: item.content, createdAt: item.createdAt,
@@ -454,8 +514,11 @@ const server = http.createServer(async (req, res) => {
       if (!content && !media) return json(res, 400, { error: 'Écris un message ou joins une photo/vidéo.' });
       if (!Array.isArray(db.directMessages)) db.directMessages = [];
       const message = { id: crypto.randomUUID(), from: me.id, to: peer.id, content, mediaId: media ? media.id : null, createdAt: new Date().toISOString() };
+      try { await persistDirectMessage(message); } catch (error) { return json(res, 503, { error: 'La base Supabase est indisponible. Réessaie.' }); }
       db.directMessages.push(message); if (db.directMessages.length > 5000) db.directMessages = db.directMessages.slice(-4000);
       saveDb();
+      if (io) io.to('user:' + peer.id).emit('message:new', { id: message.id, from: me.username, content, createdAt: message.createdAt });
+      sendPushToUser(peer.id, 'Nouveau message GhostGram', me.username + ' t’a envoyé un message.').catch(error => console.error('Push Firebase:', error.message));
       return json(res, 201, { ok: true, message: { id: message.id, author: me.username, mine: true, content, createdAt: message.createdAt, media: media ? { url: '/media/' + media.id, type: media.type } : null } });
     }
 
@@ -578,4 +641,28 @@ const server = http.createServer(async (req, res) => {
     if (!error.status) console.error(error);
   }
 });
+
+const io = new SocketServer(server, {
+  serveClient: true,
+  maxHttpBufferSize: 1e5,
+  cors: { origin: false }
+});
+io.use((socket, next) => {
+  try {
+    const cookies = Object.fromEntries((socket.handshake.headers.cookie || '').split(';')
+      .map(value => value.trim().split('=').map(decodeURIComponent)).filter(value => value.length === 2));
+    const sid = cookies.ghostgram_session, session = sid && sessions.get(sid);
+    if (!session || session.expires < Date.now()) return next(new Error('Connexion GhostGram requise.'));
+    const user = db.users.find(item => item.id === session.userId);
+    if (!user) return next(new Error('Compte introuvable.'));
+    socket.data.user = user; next();
+  } catch { next(new Error('Session invalide.')); }
+});
+io.on('connection', socket => {
+  const user = socket.data.user;
+  socket.join('user:' + user.id);
+  socket.broadcast.emit('presence:update', { username: user.username, online: true });
+  socket.on('disconnect', () => socket.broadcast.emit('presence:update', { username: user.username, online: false }));
+});
+
 server.listen(PORT, '0.0.0.0', () => console.log('GhostGram prêt sur le port ' + PORT));

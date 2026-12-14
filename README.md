@@ -99,3 +99,11 @@ Ces protections réduisent certains risques mais ne remplacent pas un audit de s
 - Les notifications actuelles couvrent les demandes d'amis et les commentaires ; elles ne sont pas encore des notifications push.
 - Les événements sont une rubrique de recherche d'articles, pas encore un calendrier d'événements vérifiés.
 
+
+
+## Mise à jour V4.1
+
+- Navigation mobile rendue persistante pendant le défilement et plus lisible.
+- Les notifications sont automatiquement rechargées après la connexion.
+- Les liens vers le profil et les communautés redirigent vers la connexion lorsqu'une session est nécessaire.
+- Cache PWA renouvelé pour forcer le chargement des fichiers V4 actualisés.

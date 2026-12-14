@@ -1,0 +1,13 @@
+/* GhostGram V12 — identité visuelle de l'édition mondiale */
+.gg-v12-mark{display:inline-flex;align-items:center;justify-content:center;margin-left:2px;padding:3px 8px;border:1px solid #a987ff;border-radius:999px;background:linear-gradient(120deg,#ff5ca8,#805cff);color:#fff!important;font-size:10px;font-weight:900;letter-spacing:.08em;box-shadow:0 0 18px #9b78ff55}
+.gg-v12-hero{position:relative;margin:8px 0 18px;padding:22px 20px;border:1px solid #7654a8;border-radius:22px;background:radial-gradient(circle at 88% 0%,#8c52bd44,transparent 42%),linear-gradient(135deg,#281a3b,#171126 72%);box-shadow:0 16px 42px #0004;overflow:hidden}
+.gg-v12-hero h1{margin:8px 0;font-size:clamp(30px,7vw,46px);letter-spacing:-.04em}
+.gg-v12-hero .intro{margin:0}
+.gg-v12-kicker{display:inline-block;color:#e8caff;font-size:10px;font-weight:850;letter-spacing:.16em}
+.gg-v12-hero:after{content:"";position:absolute;width:150px;height:150px;right:-65px;bottom:-90px;border:1px solid #c5a5ff55;border-radius:50%;box-shadow:0 0 0 18px #c5a5ff0a,0 0 0 38px #c5a5ff08;pointer-events:none}
+.gg-v4-nav a{transition:background .18s ease,border-color .18s ease,transform .18s ease}
+.gg-v4-nav a:hover{background:#9b78ff22;border-color:#9b78ff;transform:translateY(-1px)}
+button{transition:filter .18s ease,transform .18s ease}
+button:hover{filter:brightness(1.08)}
+@media(max-width:480px){.gg-v12-hero{padding:18px 16px;border-radius:18px}.brand{gap:7px}.brand img{width:34px;height:34px}}
+@media(prefers-reduced-motion:reduce){button,.gg-v4-nav a{transition:none}}

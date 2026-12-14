@@ -191,4 +191,5 @@ $('record-video').addEventListener('click',()=>{if(!cameraStream)return;if(!wind
 if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {})); }
 setupGoogleSignIn();
 (async()=>{try{const me=await api('/api/me');await showMember(me.user,{friendCount:me.friendCount,postCount:me.postCount});await loadStories();}catch{}})();
-</script><script src="/v3.js?v=3" defer></script><script src="/v4.js?v=5" defer></script><script src="/v12.js?v=12" defer></script><footer>© 2026 GhostGram — Tous droits réservés.<span class="owner">Créé et développé par Saa.</span><span>Marque et code source : reproduction ou redistribution non autorisée sans permission.</span></footer></body></html>
+</script><script src="/v3.js?v=3" defer></script><script src="/v4.js?v=5" defer></script><script src="/socket.io/socket.io.js" defer></script>
+<script src="/v12.js?v=12" defer></script><footer>© 2026 GhostGram — Tous droits réservés.<span class="owner">Créé et développé par Saa.</span><span>Marque et code source : reproduction ou redistribution non autorisée sans permission.</span></footer></body></html>

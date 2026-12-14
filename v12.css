@@ -11,3 +11,24 @@ button{transition:filter .18s ease,transform .18s ease}
 button:hover{filter:brightness(1.08)}
 @media(max-width:480px){.gg-v12-hero{padding:18px 16px;border-radius:18px}.brand{gap:7px}.brand img{width:34px;height:34px}}
 @media(prefers-reduced-motion:reduce){button,.gg-v4-nav a{transition:none}}
+
+/* Studio V12 : musique et statistiques */
+.gg-creator-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.gg-stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+.gg-stats-grid>div{background:#ffffff0b;border:1px solid var(--line);border-radius:13px;padding:12px;text-align:center}
+.gg-stats-grid strong{display:block;font-size:23px;color:#d9bdff}
+.gg-stats-grid span{font-size:11px;color:var(--muted)}
+.gg-rights-check{display:flex;align-items:flex-start;gap:8px;margin:8px 0 12px;color:var(--muted);font-size:12px}
+.gg-rights-check input{width:auto;margin-top:3px}
+.gg-music-list{display:grid;gap:10px;margin-top:14px}
+.gg-track{border:1px solid var(--line);border-radius:13px;padding:10px;background:#ffffff08}
+.gg-track strong{display:block;margin-bottom:5px}
+.gg-track audio{width:100%;height:38px}
+.gg-live-info{margin-top:14px}
+@media(max-width:420px){.gg-stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.gg-dm-thread{display:grid;gap:8px;max-height:300px;overflow:auto;margin:14px 0;padding:10px;border:1px solid var(--line);border-radius:14px}
+.gg-dm-message{max-width:85%;padding:9px 12px;border-radius:14px;background:#ffffff12;overflow-wrap:anywhere}
+.gg-dm-message.mine{justify-self:end;background:#805cff35;border:1px solid #9b78ff55}
+.gg-dm-message small{display:block;color:var(--muted);font-size:10px;margin-top:4px}
+.gg-dm-form{display:flex;gap:8px}.gg-dm-form input{min-width:0}

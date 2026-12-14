@@ -107,3 +107,53 @@ Ces protections réduisent certains risques mais ne remplacent pas un audit de s
 - Les notifications sont automatiquement rechargées après la connexion.
 - Les liens vers le profil et les communautés redirigent vers la connexion lorsqu'une session est nécessaire.
 - Cache PWA renouvelé pour forcer le chargement des fichiers V4 actualisés.
+
+
+## GhostGram V12 — Studio créateur
+
+- Bibliothèque audio : ajout de fichiers WEBM, OGG ou M4A jusqu'à 30 Mo, avec confirmation obligatoire des droits d'utilisation avant publication dans le catalogue.
+- Lecteur audio intégré et catalogue filtré selon les règles de confidentialité des comptes.
+- Statistiques créateur : publications, commentaires reçus, stories actives, amis, vidéos et sons publiés. Les vues ne sont pas comptabilisées à ce stade.
+- Appels audio/vidéo privés entre amis déjà présents dans V3. La diffusion publique en direct à plusieurs spectateurs nécessite encore un service de streaming dédié et n'est pas activée.
+- Le projet contient une configuration Android/Capacitor ; la génération et la signature d'un APK restent une étape de compilation distincte.
+
+- Messagerie privée texte entre amis confirmés, avec historique conservé sur le serveur.
+
+
+## Messagerie GhostGram — intégrations temps réel
+
+GhostGram peut utiliser trois services complémentaires :
+- Socket.IO : transport temps réel pour les événements de conversation et la présence.
+- Supabase : persistance serveur des messages privés dans la table `direct_messages`.
+- Firebase Admin / FCM : envoi de notifications push Android lorsque le compte destinataire a enregistré un jeton FCM.
+
+### Variables Render à configurer
+- `SUPABASE_URL` : URL du projet Supabase.
+- `SUPABASE_SERVICE_ROLE_KEY` : clé service_role Supabase, uniquement côté serveur (ne jamais la mettre dans le navigateur).
+- `FIREBASE_SERVICE_ACCOUNT_JSON` : contenu JSON du compte de service Firebase, à enregistrer comme secret Render.
+- L'application Android doit être associée au même projet Firebase et recevoir le fichier `google-services.json` dans `android/app/`. Ne jamais committer ce fichier ni les clés privées.
+- Pour les notifications web, une configuration FCM Web et une clé VAPID sont également nécessaires.
+
+### Initialisation Supabase
+Exécuter `supabase/migrations/20261214_direct_messages.sql` dans l'éditeur SQL Supabase. La table est protégée par RLS sans accès client direct : les lectures/écritures passent par le serveur GhostGram.
+
+Sans identifiants Supabase, le serveur conserve son stockage local existant. Sans compte de service Firebase, les notifications push restent désactivées. Socket.IO nécessite le déploiement de la nouvelle version du serveur.
+
+
+### Activer les notifications Firebase sur Android
+1. Créer/choisir le projet Firebase et enregistrer l'application Android avec l'identifiant réel `com.saa.ghostgram` du fichier Capacitor.
+2. Télécharger le fichier `google-services.json` et le placer dans `android/app/` (fichier secret/configuration à ne pas publier dans Git).
+3. Dans Android Gradle, activer le plugin Google Services conformément à la documentation Capacitor Firebase Messaging, puis exécuter `npm install` et `npx cap sync android`.
+4. Dans Render, renseigner `FIREBASE_SERVICE_ACCOUNT_JSON` avec le compte de service Firebase du même projet.
+5. Construire et tester l'APK sur un appareil Android avec les notifications autorisées.
+
+L'intégration Firebase est préparée côté serveur et le client tente d'enregistrer le jeton FCM lorsque le plugin natif est disponible. Les notifications ne partiront qu'après configuration des identifiants Firebase et installation du plugin dans l'application Android.
+
+
+## Sécurité des comptes V12
+- Alerte de sécurité en cas de connexion depuis un appareil/navigateur non reconnu (empreinte technique hachée, sans afficher l'adresse IP).
+- Alerte après plusieurs mots de passe incorrects en peu de temps.
+- Alertes consultables dans Studio GhostGram et envoyées en notification push si Firebase/FCM est configuré et qu'un autre appareil a enregistré un jeton.
+- Bouton de fermeture des autres sessions actives (sessions actuellement conservées en mémoire du serveur).
+- Les alertes ne prouvent pas qu'un compte est piraté : elles signalent une activité inhabituelle. Une alerte push nécessite les réglages Firebase décrits ci-dessus. L'alerte dans l'application est consultable après reconnexion.
+- Important : les sessions étant actuellement stockées en mémoire et non persistées, leur gestion doit être migrée vers un stockage partagé avant un déploiement multi-instance.

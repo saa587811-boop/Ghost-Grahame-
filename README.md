@@ -148,3 +148,12 @@ Sans identifiants Supabase, le serveur conserve son stockage local existant. San
 5. Construire et tester l'APK sur un appareil Android avec les notifications autorisées.
 
 L'intégration Firebase est préparée côté serveur et le client tente d'enregistrer le jeton FCM lorsque le plugin natif est disponible. Les notifications ne partiront qu'après configuration des identifiants Firebase et installation du plugin dans l'application Android.
+
+
+## Sécurité des comptes V12
+- Alerte de sécurité en cas de connexion depuis un appareil/navigateur non reconnu (empreinte technique hachée, sans afficher l'adresse IP).
+- Alerte après plusieurs mots de passe incorrects en peu de temps.
+- Alertes consultables dans Studio GhostGram et envoyées en notification push si Firebase/FCM est configuré et qu'un autre appareil a enregistré un jeton.
+- Bouton de fermeture des autres sessions actives (sessions actuellement conservées en mémoire du serveur).
+- Les alertes ne prouvent pas qu'un compte est piraté : elles signalent une activité inhabituelle. Une alerte push nécessite les réglages Firebase décrits ci-dessus. L'alerte dans l'application est consultable après reconnexion.
+- Important : les sessions étant actuellement stockées en mémoire et non persistées, leur gestion doit être migrée vers un stockage partagé avant un déploiement multi-instance.

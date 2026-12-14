@@ -36,6 +36,32 @@
     } catch (error) { status('gg-stats-status', error.message, true); }
   }
 
+
+  async function setupFirebasePush() {
+    const cap = window.Capacitor;
+    if (!cap?.isNativePlatform?.()) return;
+    const messaging = cap.Plugins?.FirebaseMessaging;
+    if (!messaging) {
+      console.info('Firebase Messaging attend google-services.json et la synchronisation Capacitor.');
+      return;
+    }
+    const saveToken = async token => {
+      if (!token) return;
+      try { await apiCall('/api/push/register', { method: 'POST', body: JSON.stringify({ token, platform: 'android' }) }); }
+      catch (error) { console.info('Jeton FCM non enregistré :', error.message); }
+    };
+    try {
+      const permission = await messaging.requestPermissions();
+      if (permission.receive !== 'granted') return;
+      const result = await messaging.getToken();
+      await saveToken(result.token);
+      await messaging.addListener('tokenReceived', event => saveToken(event.token));
+      await messaging.addListener('notificationActionPerformed', event => {
+        window.dispatchEvent(new CustomEvent('ghostgram:notification', { detail: event.notification || event }));
+      });
+    } catch (error) { console.info('Notifications Firebase non configurées :', error.message); }
+  }
+
   let activePeer = '';
   let realtimeSocket = null;
   async function loadDirectMessages() {
@@ -107,5 +133,6 @@
     });
     loadMusic();
     loadStats();
+    setupFirebasePush();
   });
 })();

@@ -18,11 +18,11 @@ const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const sessions = new Map();
 const authAttempts = new Map();
 const newsCache = new Map();
-let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], musicTracks: [] };
+let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], musicTracks: [], directMessages: [] };
 
 try {
   const saved = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], musicTracks: [], ...saved };
+  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], musicTracks: [], directMessages: [], ...saved };
 } catch (error) {
   if (error.code !== 'ENOENT') console.error('Lecture des données impossible:', error.message);
 }
@@ -66,8 +66,9 @@ function canSeeMedia(media, viewer) {
   const story = db.stories.find(x => x.mediaId === media.id && x.expiresAt > Date.now());
   const voice = db.voiceMessages.some(x => x.mediaId === media.id && viewer && (x.from === viewer.id || x.to === viewer.id));
   const music = db.musicTracks.some(x => x.mediaId === media.id);
+  const directMessage = (db.directMessages || []).some(x => x.mediaId === media.id && viewer && (x.from === viewer.id || x.to === viewer.id));
   const owner = db.users.find(u => u.id === media.ownerId);
-  return !!owner && (!owner.private || (viewer && (viewer.id === media.ownerId || isFriend(viewer.id, media.ownerId)))) && (!!post || !!story || !!voice || !!music || media.ownerId === (viewer && viewer.id));
+  return !!owner && (!owner.private || (viewer && (viewer.id === media.ownerId || isFriend(viewer.id, media.ownerId)))) && (!!post || !!story || !!voice || !!music || !!directMessage || media.ownerId === (viewer && viewer.id));
 }
 function clean(value, max) { return typeof value === 'string' ? value.trim().slice(0, max) : ''; }
 function publicUser(user) {
@@ -425,6 +426,38 @@ const server = http.createServer(async (req, res) => {
       const result=await response.json();return json(res,200,{translatedText:clean(result.translatedText,5000)});
     }
 
+
+
+    // GhostGram V12 : messagerie privée entre amis confirmés.
+    if (req.method === 'GET' && url.pathname === '/api/messages') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const username = clean(url.searchParams.get('with'), 24);
+      const peer = db.users.find(user => user.username.toLowerCase() === username.toLowerCase());
+      if (!peer || peer.id === me.id || !isFriend(me.id, peer.id)) return json(res, 403, { error: 'La messagerie privée est réservée aux amis confirmés.' });
+      const messages = (db.directMessages || []).filter(item =>
+        (item.from === me.id && item.to === peer.id) || (item.from === peer.id && item.to === me.id)
+      ).slice(-100).map(item => {
+        const media = item.mediaId && db.media.find(file => file.id === item.mediaId);
+        return { id: item.id, author: db.users.find(user => user.id === item.from)?.username || 'Membre',
+          mine: item.from === me.id, content: item.content, createdAt: item.createdAt,
+          media: media ? { url: '/media/' + media.id, type: media.type } : null };
+      });
+      return json(res, 200, { peer: peer.username, messages });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/messages') {
+      if (!me) return json(res, 401, { error: 'Connexion obligatoire.' });
+      const data = await readBody(req), peer = db.users.find(user => user.username.toLowerCase() === clean(data.to, 24).toLowerCase());
+      if (!peer || peer.id === me.id || !isFriend(me.id, peer.id)) return json(res, 403, { error: 'Tu peux écrire uniquement à un ami confirmé.' });
+      const content = clean(data.content, 1000);
+      const media = data.mediaId ? db.media.find(file => file.id === clean(data.mediaId, 64) && file.ownerId === me.id && (file.type.startsWith('image/') || file.type.startsWith('video/'))) : null;
+      if (data.mediaId && !media) return json(res, 400, { error: 'Photo ou vidéo introuvable.' });
+      if (!content && !media) return json(res, 400, { error: 'Écris un message ou joins une photo/vidéo.' });
+      if (!Array.isArray(db.directMessages)) db.directMessages = [];
+      const message = { id: crypto.randomUUID(), from: me.id, to: peer.id, content, mediaId: media ? media.id : null, createdAt: new Date().toISOString() };
+      db.directMessages.push(message); if (db.directMessages.length > 5000) db.directMessages = db.directMessages.slice(-4000);
+      saveDb();
+      return json(res, 201, { ok: true, message: { id: message.id, author: me.username, mine: true, content, createdAt: message.createdAt, media: media ? { url: '/media/' + media.id, type: media.type } : null } });
+    }
 
     // GhostGram V12 : bibliothèque audio avec confirmation des droits d'utilisation.
     if (req.method === 'GET' && url.pathname === '/api/music') {

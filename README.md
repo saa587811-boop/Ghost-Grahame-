@@ -138,3 +138,13 @@ GhostGram peut utiliser trois services complémentaires :
 Exécuter `supabase/migrations/20261214_direct_messages.sql` dans l'éditeur SQL Supabase. La table est protégée par RLS sans accès client direct : les lectures/écritures passent par le serveur GhostGram.
 
 Sans identifiants Supabase, le serveur conserve son stockage local existant. Sans compte de service Firebase, les notifications push restent désactivées. Socket.IO nécessite le déploiement de la nouvelle version du serveur.
+
+
+### Activer les notifications Firebase sur Android
+1. Créer/choisir le projet Firebase et enregistrer l'application Android avec l'identifiant réel `com.saa.ghostgram` du fichier Capacitor.
+2. Télécharger le fichier `google-services.json` et le placer dans `android/app/` (fichier secret/configuration à ne pas publier dans Git).
+3. Dans Android Gradle, activer le plugin Google Services conformément à la documentation Capacitor Firebase Messaging, puis exécuter `npm install` et `npx cap sync android`.
+4. Dans Render, renseigner `FIREBASE_SERVICE_ACCOUNT_JSON` avec le compte de service Firebase du même projet.
+5. Construire et tester l'APK sur un appareil Android avec les notifications autorisées.
+
+L'intégration Firebase est préparée côté serveur et le client tente d'enregistrer le jeton FCM lorsque le plugin natif est disponible. Les notifications ne partiront qu'après configuration des identifiants Firebase et installation du plugin dans l'application Android.

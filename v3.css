@@ -3,3 +3,11 @@
 
 /* GhostGram V12 — carte OpenStreetMap */
 .v3-map-box{grid-column:1/-1}.v3-map-box #v3-map{height:360px;min-height:260px;margin:12px 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#e8e4ed}.v3-map-links{max-height:230px;overflow:auto;margin-top:10px}.v3-map-links:empty{display:none}.v3-map-box .leaflet-popup-content-wrapper,.v3-map-box .leaflet-popup-tip{color:#21172e}
+
+/* GhostGram V12 — palette personnalisable */
+.v3-color-picker{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.v3-color-picker>label{display:block;font-weight:600;margin-bottom:8px}
+.v3-color-picker input[type=color]{width:54px;height:40px;padding:3px;border:1px solid var(--line);border-radius:10px;background:transparent;cursor:pointer}
+.v3-color-swatches{display:flex;flex-wrap:wrap;gap:9px;margin-top:10px}
+.v3-color-swatches button{width:28px;height:28px;min-width:28px;padding:0;border-radius:50%;border:2px solid var(--text);background:var(--swatch);cursor:pointer}
+.v3-color-swatches button:focus-visible{outline:3px solid var(--violet);outline-offset:3px}

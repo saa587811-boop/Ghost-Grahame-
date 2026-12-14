@@ -25,6 +25,25 @@
       }
     } catch (error) { box.textContent = error.message; }
   }
+
+  async function loadSecurityAlerts() {
+    const box = byId('gg-security-alerts');
+    if (!box) return;
+    try {
+      const data = await apiCall('/api/security/alerts');
+      box.replaceChildren();
+      if (!data.alerts.length) { box.textContent = 'Aucune alerte de sécurité pour le moment.'; return; }
+      for (const alert of data.alerts) {
+        const item = document.createElement('div'); item.className = 'gg-track';
+        const title = document.createElement('strong'); title.textContent = alert.title;
+        const detail = document.createElement('p'); detail.textContent = alert.detail;
+        const date = document.createElement('small'); date.textContent = new Date(alert.createdAt).toLocaleString('fr-FR');
+        item.append(title, detail, date); box.append(item);
+      }
+      await apiCall('/api/security/alerts/read', { method: 'POST', body: '{}' });
+    } catch (error) { box.textContent = error.message; }
+  }
+
   async function loadStats() {
     try {
       const data = await apiCall('/api/me/stats');
@@ -121,6 +140,15 @@
       finally { button.disabled = false; }
     });
     byId('gg-stats-refresh')?.addEventListener('click', loadStats);
+    byId('gg-security-refresh')?.addEventListener('click', loadSecurityAlerts);
+    byId('gg-security-revoke')?.addEventListener('click', async () => {
+      try {
+        const result = await apiCall('/api/security/sessions/revoke-others', { method: 'POST', body: '{}' });
+        status('gg-security-status', result.revoked + ' autre(s) session(s) déconnectée(s).');
+        await loadSecurityAlerts();
+      } catch (error) { status('gg-security-status', error.message, true); }
+    });
+    loadSecurityAlerts();
     byId('gg-dm-load')?.addEventListener('click', async () => { try { await loadDirectMessages(); status('gg-dm-status', 'Conversation chargée.'); } catch (error) { status('gg-dm-status', error.message, true); } });
     byId('gg-dm-form')?.addEventListener('submit', async event => {
       event.preventDefault();

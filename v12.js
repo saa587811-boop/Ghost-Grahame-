@@ -35,6 +35,32 @@
       status('gg-stats-status', 'Statistiques actualisées.');
     } catch (error) { status('gg-stats-status', error.message, true); }
   }
+
+  let activePeer = '';
+  async function loadDirectMessages() {
+    const peer = byId('gg-dm-peer')?.value.trim();
+    if (!peer) throw new Error('Saisis le pseudo de ton ami.');
+    const data = await apiCall('/api/messages?with=' + encodeURIComponent(peer));
+    activePeer = data.peer;
+    const thread = byId('gg-dm-thread'); thread.replaceChildren();
+    if (!data.messages.length) { thread.textContent = 'Aucun message. Commence la conversation !'; return; }
+    for (const msg of data.messages) {
+      const item = document.createElement('div'); item.className = 'gg-dm-message' + (msg.mine ? ' mine' : '');
+      const author = document.createElement('strong'); author.textContent = msg.mine ? 'Toi' : msg.author;
+      const body = document.createElement('div'); body.textContent = msg.content || '';
+      item.append(author, body);
+      if (msg.media) {
+        const media = document.createElement(msg.media.type.startsWith('video/') ? 'video' : 'img');
+        media.src = msg.media.url; media.className = 'album-media';
+        if (media.tagName === 'VIDEO') { media.controls = true; media.playsInline = true; }
+        else media.alt = 'Média envoyé en message';
+        item.append(media);
+      }
+      const date = document.createElement('small'); date.textContent = new Date(msg.createdAt).toLocaleString('fr-FR');
+      item.append(date); thread.append(item);
+    }
+    thread.scrollTop = thread.scrollHeight;
+  }
   async function uploadAudio() {
     const file = byId('gg-track-file')?.files?.[0];
     const title = byId('gg-track-title')?.value.trim();
@@ -59,6 +85,16 @@
       finally { button.disabled = false; }
     });
     byId('gg-stats-refresh')?.addEventListener('click', loadStats);
+    byId('gg-dm-load')?.addEventListener('click', async () => { try { await loadDirectMessages(); status('gg-dm-status', 'Conversation chargée.'); } catch (error) { status('gg-dm-status', error.message, true); } });
+    byId('gg-dm-form')?.addEventListener('submit', async event => {
+      event.preventDefault();
+      try {
+        if (!activePeer) await loadDirectMessages();
+        const content = byId('gg-dm-text').value.trim();
+        await apiCall('/api/messages', { method: 'POST', body: JSON.stringify({ to: activePeer, content }) });
+        byId('gg-dm-text').value = ''; await loadDirectMessages(); status('gg-dm-status', 'Message envoyé.');
+      } catch (error) { status('gg-dm-status', error.message, true); }
+    });
     loadMusic();
     loadStats();
   });

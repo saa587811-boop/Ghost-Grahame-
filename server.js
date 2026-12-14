@@ -82,7 +82,14 @@ function distanceKm(lat1, lon1, lat2, lon2) {
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 function getSession(req) {
-  const cookies = Object.fromEntries((req.headers.cookie || '').split(';').map(v => v.trim().split('=').map(decodeURIComponent)).filter(v => v.length === 2));
+  const cookies = {};
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const separator = part.indexOf('=');
+    if (separator < 1) continue;
+    const name = part.slice(0, separator).trim();
+    const value = part.slice(separator + 1).trim();
+    try { cookies[name] = decodeURIComponent(value); } catch { /* Ignore malformed cookies safely. */ }
+  }
   const sid = cookies.ghostgram_session;
   const session = sid && sessions.get(sid);
   if (!session || session.expires < Date.now()) {
@@ -109,6 +116,9 @@ function limited(ip) {
   if (entry.reset < Date.now()) { entry.count = 0; entry.reset = Date.now() + 15 * 60 * 1000; }
   entry.count++;
   authAttempts.set(ip, entry);
+  if (authAttempts.size > 5000) {
+    for (const [key, value] of authAttempts) if (value.reset < Date.now()) authAttempts.delete(key);
+  }
   return entry.count > 12;
 }
 
@@ -133,7 +143,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
   try {
-    if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, service: 'GhostGram' });
+    if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, service: 'GhostGram', engine: 'V12', version: '12.0.0' });
 
     if (req.method === 'GET' && url.pathname === '/api/auth/google/config') {
       return json(res, 200, { enabled: !!process.env.GOOGLE_CLIENT_ID, clientId: process.env.GOOGLE_CLIENT_ID || '' });
@@ -178,7 +188,12 @@ const server = http.createServer(async (req, res) => {
         user = { id: crypto.randomUUID(), username, salt, passwordHash: passwordHash(password, salt), bio: 'Nouveau membre GhostGram', avatar: '👤', private: false, friends: [], createdAt: new Date().toISOString() };
         db.users.push(user); saveDb();
       } else {
-        if (!user || !crypto.timingSafeEqual(Buffer.from(passwordHash(password, user.salt), 'hex'), Buffer.from(user.passwordHash, 'hex'))) {
+        if (!user || typeof user.salt !== 'string' || typeof user.passwordHash !== 'string') {
+          return json(res, 401, { error: 'Pseudo ou mot de passe incorrect. Utilise la connexion Google pour ce compte.' });
+        }
+        const expected = Buffer.from(user.passwordHash, 'hex');
+        const actual = Buffer.from(passwordHash(password, user.salt), 'hex');
+        if (expected.length !== actual.length || expected.length === 0 || !crypto.timingSafeEqual(actual, expected)) {
           return json(res, 401, { error: 'Pseudo ou mot de passe incorrect.' });
         }
       }
@@ -504,4 +519,4 @@ const server = http.createServer(async (req, res) => {
     if (!error.status) console.error(error);
   }
 });
-server.listen(PORT, '0.0.0.0', () => console.log('GhostGram prêt sur le port ' + PORT));
+server.listen(PORT, '0.0.0.0', () => console.log('GhostGram V12 prêt sur le port ' + PORT));

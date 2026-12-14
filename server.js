@@ -116,7 +116,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; img-src 'self' data: https://api.qrserver.com https://*.googleusercontent.com; connect-src 'self' https://accounts.google.com; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline' https://unpkg.com; script-src 'self' 'unsafe-inline' https://accounts.google.com https://unpkg.com; frame-src https://accounts.google.com; img-src 'self' data: https://api.qrserver.com https://*.googleusercontent.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://accounts.google.com; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
   res.setHeader('Cache-Control', 'no-store');
   const url = new URL(req.url, 'http://localhost');
   const me = getSession(req);
@@ -468,6 +468,17 @@ const server = http.createServer(async (req, res) => {
       if (!content) return json(res,400,{error:'Écris un commentaire.'});
       const comment={id:crypto.randomUUID(),postId,userId:me.id,author:me.username,content,createdAt:new Date().toISOString()};
       db.comments.push(comment); saveDb(); return json(res,201,{comment});
+    }
+    if (req.method === 'GET' && url.pathname === '/api/v3/discover') {
+      if (!me) return json(res, 401, { error: 'Connecte-toi pour découvrir les publications proches.' });
+      const lat = Number(url.searchParams.get('lat')), lon = Number(url.searchParams.get('lon'));
+      if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) return json(res, 400, { error: 'Coordonnées invalides.' });
+      const posts = db.posts.filter(p => {
+        if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon) || distanceKm(lat, lon, p.lat, p.lon) > 25) return false;
+        const owner = db.users.find(u => u.id === p.userId);
+        return owner && (!owner.private || owner.id === me.id || isFriend(me.id, owner.id));
+      }).slice(0, 100).map(p => ({ id: p.id, author: p.author, content: p.content.slice(0, 180), lat: p.lat, lon: p.lon, createdAt: p.createdAt }));
+      return json(res, 200, { posts, radiusKm: 25 });
     }
     if (req.method === 'GET' && url.pathname === '/api/posts') {
       const visible = db.posts.filter(p => {

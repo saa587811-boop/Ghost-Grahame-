@@ -116,3 +116,5 @@ Ces protections réduisent certains risques mais ne remplacent pas un audit de s
 - Statistiques créateur : publications, commentaires reçus, stories actives, amis, vidéos et sons publiés. Les vues ne sont pas comptabilisées à ce stade.
 - Appels audio/vidéo privés entre amis déjà présents dans V3. La diffusion publique en direct à plusieurs spectateurs nécessite encore un service de streaming dédié et n'est pas activée.
 - Le projet contient une configuration Android/Capacitor ; la génération et la signature d'un APK restent une étape de compilation distincte.
+
+- Messagerie privée texte entre amis confirmés, avec historique conservé sur le serveur.

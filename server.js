@@ -18,11 +18,11 @@ const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const sessions = new Map();
 const authAttempts = new Map();
 const newsCache = new Map();
-let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], directMessages: [] };
+let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], directMessages: [], musicTracks: [] };
 
 try {
   const saved = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], directMessages: [], ...saved };
+  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], directMessages: [], musicTracks: [], ...saved };
 } catch (error) {
   if (error.code !== 'ENOENT') console.error('Lecture des données impossible:', error.message);
 }
@@ -66,7 +66,8 @@ function canSeeMedia(media, viewer) {
   const story = db.stories.find(x => x.mediaId === media.id && x.expiresAt > Date.now());
   const voice = db.voiceMessages.some(x => x.mediaId === media.id && viewer && (x.from === viewer.id || x.to === viewer.id));
   const owner = db.users.find(u => u.id === media.ownerId);
-  return !!owner && (!owner.private || (viewer && (viewer.id === media.ownerId || isFriend(viewer.id, media.ownerId)))) && (!!post || !!story || !!voice || media.ownerId === (viewer && viewer.id));
+  const publicMusic = db.musicTracks.some(track => track.mediaId === media.id);
+  return !!owner && (publicMusic || ((!owner.private || (viewer && (viewer.id === media.ownerId || isFriend(viewer.id, media.ownerId)))) && (!!post || !!story || !!voice || media.ownerId === (viewer && viewer.id)));
 }
 function clean(value, max) { return typeof value === 'string' ? value.trim().slice(0, max) : ''; }
 function publicUser(user) {
@@ -447,6 +448,26 @@ const server = http.createServer(async (req, res) => {
         return distanceKm(lat, lon, post.lat, post.lon) <= 25;
       }).map(post => ({ id: post.id, author: post.author, content: post.content, lat: post.lat, lon: post.lon }));
       return json(res, 200, { posts });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/v3/music') {
+      const query = clean(url.searchParams.get('q'), 80).toLowerCase();
+      const genre = clean(url.searchParams.get('genre'), 30).toLowerCase();
+      const tracks = (db.musicTracks || []).filter(track => {
+        const owner = db.users.find(u => u.id === track.ownerId);
+        return owner && (!query || [track.title, track.artist, track.country, owner.username].some(value => String(value || '').toLowerCase().includes(query))) && (!genre || track.genre.toLowerCase() === genre);
+      }).slice(-200).reverse().map(track => ({ id: track.id, title: track.title, artist: track.artist, genre: track.genre, country: track.country, addedBy: db.users.find(u => u.id === track.ownerId)?.username || 'Membre', audioUrl: '/media/' + track.mediaId }));
+      return json(res, 200, { tracks });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/v3/music') {
+      if (!me) return json(res, 401, { error: 'Connecte-toi pour ajouter un morceau.' });
+      const data = await readBody(req), media = db.media.find(item => item.id === clean(data.mediaId, 64) && item.ownerId === me.id && item.type.startsWith('audio/'));
+      const title = clean(data.title, 80), artist = clean(data.artist, 80), genre = clean(data.genre, 30) || 'Autre', country = clean(data.country, 50);
+      if (!media || !title || !artist) return json(res, 400, { error: 'Ajoute un fichier audio, un titre et un artiste.' });
+      if (data.hasRights !== true) return json(res, 400, { error: 'Confirme que tu détiens les droits nécessaires.' });
+      if (!Array.isArray(db.musicTracks)) db.musicTracks = [];
+      const track = { id: crypto.randomUUID(), ownerId: me.id, mediaId: media.id, title, artist, genre, country, createdAt: new Date().toISOString() };
+      db.musicTracks.push(track); saveDb();
+      return json(res, 201, { track: { id: track.id, title, artist, genre, country, addedBy: me.username, audioUrl: '/media/' + media.id } });
     }
     if (req.method === 'POST' && url.pathname === '/api/v3/translate') {
       const d=await readBody(req),value=clean(d.text,4000),target=clean(d.target,12),endpoint=process.env.LIBRETRANSLATE_URL;

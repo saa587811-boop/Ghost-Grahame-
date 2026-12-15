@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace 'fr.ghostgram.app'
+    namespace 'com.ghostgram.v12'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.ghostgram.app'
+        applicationId 'com.ghostgram.v12'
         minSdk 23
         targetSdk 35
         versionCode 12

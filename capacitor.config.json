@@ -1,9 +1,9 @@
 {
-  "appId": "com.saa.ghostgram",
+  "appId": "com.ghostgram.app",
   "appName": "GhostGram",
   "webDir": "www",
   "server": {
-    "url": "https://ghostgram.onrender.com",
+    "url": "https://ghostgram-g8o3.onrender.com",
     "cleartext": false
   },
   "android": {

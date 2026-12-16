@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='ghostgram-shell-v12-2';
+const CACHE='ghostgram-shell-v12-3';
 const SHELL=[
   '/',
   '/index.html',
@@ -9,7 +9,7 @@ const SHELL=[
   '/v3.js?v=3',
   '/v4.css?v=5',
   '/v4.js?v=5',
-  '/v12.css?v=12'
+  '/v12.css?v=14'
 ];
 self.addEventListener('install',event=>{
   event.waitUntil(

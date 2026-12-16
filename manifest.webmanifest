@@ -8,8 +8,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#100d19",
-  "theme_color": "#171126",
+  "background_color": "#080808",
+  "theme_color": "#080808",
   "categories": ["social", "entertainment"],
   "icons": [
     { "src": "/icons/ghostgram.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" },

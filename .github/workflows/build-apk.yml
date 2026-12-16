@@ -1,12 +1,19 @@
-name: Build GhostGram Android APK
+name: Build GhostGram V12 Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, ghostgram-v1-improvements]
+    branches: [main, fix/ghostgram-v12-android-connection]
     paths:
+      - 'index.html'
+      - 'server.js'
+      - 'v*.js'
+      - 'v*.css'
+      - 'icons/**'
+      - 'manifest.webmanifest'
       - 'package.json'
       - 'capacitor.config.json'
+      - 'android/**'
       - '.github/workflows/build-apk.yml'
 
 permissions:
@@ -22,26 +29,31 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install dependencies
-        run: npm install
-      - name: Create minimal web directory
-        run: mkdir -p www
-      - name: Generate Android project
-        run: npx cap add android
-      - name: Sync Android project
-        run: npx cap sync android
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install dependencies
+        run: npm install
+      - name: Sync existing Android project
+        run: npx cap sync android
+      - name: Restore stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ghostgram-android-debug-signing-v1
       - name: Build installable debug APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: gradle --no-daemon assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: GhostGram-Android-debug
+          name: GhostGram-V12-Android
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30

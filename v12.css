@@ -11,3 +11,34 @@ button{transition:filter .18s ease,transform .18s ease}
 button:hover{filter:brightness(1.08)}
 @media(max-width:480px){.gg-v12-hero{padding:18px 16px;border-radius:18px}.brand{gap:7px}.brand img{width:34px;height:34px}}
 @media(prefers-reduced-motion:reduce){button,.gg-v4-nav a{transition:none}}
+
+
+/* GhostGram V12 — thème noir et rouge */
+:root{--bg:#080808!important;--line:#571717!important;--text:#fff!important;--muted:#c8c8c8!important;--pink:#ff3030!important;--violet:#ff3030!important}
+body{background:radial-gradient(circle at 15% 0%,#260707 0,transparent 35%),#080808!important;color:#fff!important}
+.brand span{background:linear-gradient(90deg,#ff3030,#b00000)!important;background-clip:text!important;color:transparent!important}
+.brand img{filter:drop-shadow(0 0 8px #ff2020)!important}
+.gg-v12-mark{border-color:#ff3030!important;background:linear-gradient(120deg,#ff3030,#a90000)!important;box-shadow:0 0 18px #ff303055!important}
+.gg-v12-hero{border-color:#8f2020!important;background:radial-gradient(circle at 88% 0%,#a0000033,transparent 42%),linear-gradient(135deg,#210707,#101010 72%)!important}
+.gg-v12-kicker{color:#ff7777!important}
+.gg-v12-hero:after{border-color:#ff555555!important;box-shadow:0 0 0 18px #ff30300a,0 0 0 38px #ff303008!important}
+.card,.trust-panel{background:linear-gradient(145deg,#1b1010f5,#101010f5)!important;border-color:#571717!important}
+.trust-panel{background:linear-gradient(135deg,#1b0b0b,#101010)!important}
+input,textarea,select,.gg-v4-controls select{background:#101010!important;border-color:#571717!important;color:#fff!important}
+input:focus,textarea:focus{border-color:#ff3030!important}
+button{background:linear-gradient(100deg,#ff3030,#a90000)!important;color:#fff!important}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline-color:#ff6666!important}
+.ghost-button{background:#ffffff12!important;border-color:#ffffff2b!important}
+.profile-card{background:linear-gradient(135deg,#260909,#111 65%,#1d0808)!important;border-color:#8f2020!important}
+.profile-avatar,.avatar{background:linear-gradient(135deg,#ff3030,#920000)!important;border-color:#ff7777!important}
+.member-badge{background:#351010!important;border-color:#8f2020!important}
+.story-tile,.v3-box,.gg-v4-item{background:#151010!important;border-color:#571717!important}
+.gg-v4-nav a{background:#ffffff0b!important;border-color:#571717!important}
+.gg-v4-nav a:hover,.gg-v4-nav a[aria-current="location"]{background:#ff303022!important;border-color:#ff3030!important}
+.gg-v4-tag{color:#ffaaaa!important;border-color:#8f2020!important}
+.privacy-row{border-color:#571717!important}
+.switch{accent-color:#ff3030!important}
+footer .owner{color:#ff7777!important}
+body.gg-light{--bg:#f4f4f4!important;--line:#d6aaaa!important;--text:#211!important;--muted:#665!important;background:#f4f4f4!important;color:#211!important}
+body.gg-light .card,body.gg-light .v3-box,body.gg-light .trust-panel,body.gg-light .gg-v4-item,body.gg-light .gg-v4-nav a{background:#fff!important;border-color:#d6aaaa!important}
+body.gg-light input,body.gg-light textarea,body.gg-light select{background:#fff!important;color:#211!important;border-color:#d6aaaa!important}

@@ -1,7 +1,28 @@
-/* GhostGram V12 — identité rouge et noire */
-:root{--pink:#ff2638;--violet:#ff2638}
-.brand img{filter:drop-shadow(0 0 8px #ff2638)}
-.brand span{background:linear-gradient(90deg,#ff6673,#ff2638);background-clip:text;color:transparent}
-.gg-v12-mark{border-color:#ff2638;background:linear-gradient(120deg,#ff6673,#b80020);box-shadow:0 0 18px #ff263855}
-.gg-v12-hero{border-color:#77202a;background:radial-gradient(circle at 88% 0%,#ff263833,transparent 42%),linear-gradient(135deg,#210b0e,#080808 72%)}
-.gg-v12-kicker{color:#ff9aa3}
+/* GhostGram V12 — identité et thème officiel noir & rouge */
+:root{color-scheme:dark;--bg:#08090b;--line:#39393d;--text:#f7f7f8;--muted:#a9a9b0;--pink:#ff2638;--violet:#ff2638;--red:#ff2638;--red-dark:#a9001c}
+html,body{background:#08090b!important;color:#f7f7f8}
+body{background:radial-gradient(ellipse at 50% -12%,#351015 0%,#111114 38%,#08090b 76%)!important}
+.brand span{background:linear-gradient(90deg,#ff7a84,#ff2638)!important;background-clip:text!important;color:transparent!important}
+.brand img{filter:drop-shadow(0 0 8px #ff2638)!important}
+.card,.v3-box,.trust-panel,.story-tile{background:linear-gradient(145deg,#19191d,#101013)!important;border-color:#38383e!important;color:#f7f7f8}
+.trust-panel{background:linear-gradient(135deg,#211014,#111114)!important;border-color:#64232c!important}
+.trust-item{background:#ffffff08!important;border-color:#ffffff20!important}
+input,textarea,select{background:#0b0b0f!important;color:#f7f7f8!important;border-color:#39393f!important}
+input:focus,textarea:focus,select:focus{border-color:#ff2638!important}
+button,.button{background:linear-gradient(105deg,#ff5360,#c90025)!important;color:#fff!important;border:1px solid #ff6670!important;box-shadow:0 4px 16px #ff263826}
+button.ghost-button,.ghost-button,.social-tabs button:not(.active){background:#242429!important;color:#f5f5f6!important;border:1px solid #45454c!important;box-shadow:none!important}
+.social-tabs button.active,.social-tabs .active,.gg-v4-nav a.active{background:linear-gradient(105deg,#ff5360,#c90025)!important;color:#fff!important;border-color:#ff5360!important}
+.profile-card{background:linear-gradient(135deg,#211014,#101013 70%,#1b0b0f)!important;border-color:#8e2632!important}
+.profile-avatar,.avatar{background:linear-gradient(135deg,#ff5360,#a9001c)!important;border-color:#ff6874!important}
+.member-badge,.pill{background:#211317!important;border-color:#6d2932!important;color:#ffb5bb!important}
+.gg-v12-mark{border:1px solid #ff2638!important;background:linear-gradient(120deg,#ff6673,#b80020)!important;box-shadow:0 0 18px #ff263855!important;color:#fff!important}
+.gg-v12-hero{border:1px solid #77202a!important;background:radial-gradient(circle at 88% 0%,#ff263833,transparent 42%),linear-gradient(135deg,#210b0e,#080808 72%)!important}
+.gg-v12-kicker{color:#ff9aa3!important}
+a{color:#ff7b85}
+.post-card,.post,.feed-card{border-color:#74242d!important}
+.reel-feed,.camera-box,.media-preview{background:#050506!important}
+.map-link{border-color:#5a252c!important}
+footer,.owner{color:#aaa!important}
+body.gg-light{color-scheme:dark!important;background:#08090b!important;color:#f7f7f8!important}
+body.gg-light .card,body.gg-light .v3-box,body.gg-light .trust-panel{background:#151519!important;color:#f7f7f8!important;border-color:#39393f!important}
+body.gg-light input,body.gg-light textarea,body.gg-light select{background:#0b0b0f!important;color:#f7f7f8!important;border-color:#39393f!important}

@@ -1,4 +1,4 @@
-package fr.ghostgram.app
+package com.ghostgram.v12
 
 import android.app.Activity
 import android.content.Intent

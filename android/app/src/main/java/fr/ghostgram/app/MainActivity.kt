@@ -432,7 +432,9 @@ class MainActivity : Activity() {
             locationPermissionRequest -> {
                 val origin = pendingGeoOrigin
                 val granted = hasLocationPermission()
-                pendingGeoCallback?.invoke(origin, granted, false)
+                if (origin != null) {
+                    pendingGeoCallback?.invoke(origin, granted, false)
+                }
                 pendingGeoOrigin = null
                 pendingGeoCallback = null
             }
@@ -464,7 +466,10 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         unregisterNetworkCallback()
         resetFileCallback()
-        pendingGeoCallback?.invoke(pendingGeoOrigin, false, false)
+        val geoOrigin = pendingGeoOrigin
+        if (geoOrigin != null) {
+            pendingGeoCallback?.invoke(geoOrigin, false, false)
+        }
         pendingGeoCallback = null
         pendingGeoOrigin = null
         pendingMediaRequest?.deny()

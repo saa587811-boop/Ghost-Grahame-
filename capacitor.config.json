@@ -1,9 +1,9 @@
 {
-  "appId": "com.ghostgram.v12",
-  "appName": "GhostGram V12",
+  "appId": "com.sb13.app",
+  "appName": "SB13",
   "webDir": "www",
   "server": {
-    "url": "https://ghostgram-g8o3.onrender.com",
+    "url": "https://sb13-g8o3.onrender.com",
     "cleartext": false
   },
   "android": {

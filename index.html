@@ -30,6 +30,25 @@ footer{text-align:center;color:#887d98;font-size:12px;margin-top:30px}footer .ow
 </style><link rel="stylesheet" href="/v3.css?v=3"><link rel="stylesheet" href="/v4.css?v=6"><link rel="stylesheet" href="/v12.css?v=16"><link rel="stylesheet" href="/v2027.css?v=1"></head>
 <body><main class="wrap">
 <header class="top"><div class="brand"><img src="/icons/sb13.svg" alt="" width="34" height="34"><span>SB13</span></div><div class="pill">ÉDITION MONDIALE</div></header>
+<section class="sb13-menu card" aria-labelledby="sb13-menu-title">
+ <div class="sb13-menu-heading"><div><span class="sb13-menu-kicker">TON UNIVERS</span><h2 id="sb13-menu-title">Menu SB13</h2><p>Tout ton espace social, au même endroit.</p></div><span class="sb13-menu-live"><i></i> EN LIGNE</span></div>
+ <div class="sb13-menu-grid" id="sb13-menu-grid">
+  <a class="sb13-menu-tile sb13-menu-feature" href="#feed"><span class="sb13-menu-icon">⌂</span><span><strong>Accueil</strong><small>Ton fil d’actualité</small></span><b>›</b></a>
+  <a class="sb13-menu-tile" href="#v3-reels"><span class="sb13-menu-icon">▶</span><span><strong>Vidéos & Reels</strong><small>Découvrir les vidéos</small></span><b>›</b></a>
+  <a class="sb13-menu-tile" href="#member-area"><span class="sb13-menu-icon">▧</span><span><strong>Photos & Stories</strong><small>Partager tes moments</small></span><b>›</b></a>
+  <a class="sb13-menu-tile" href="#v3-filter"><span class="sb13-menu-icon">✧</span><span><strong>Filtres créatifs</strong><small>Photo et vidéo</small></span><b>›</b></a>
+  <a class="sb13-menu-tile" href="#v3-voice-to"><span class="sb13-menu-icon">♫</span><span><strong>Messages vocaux</strong><small>Parler à tes amis</small></span><b>›</b></a>
+  <a class="sb13-menu-tile" href="#member-area"><span class="sb13-menu-icon">♧</span><span><strong>Amis & Communautés</strong><small>Retrouver ton réseau</small></span><b>›</b></a>
+  <a class="sb13-menu-tile" href="#member-area"><span class="sb13-menu-icon">◎</span><span><strong>Mon profil</strong><small>Ta carte SB13</small></span><b>›</b></a>
+  <a class="sb13-menu-tile" href="#gg-notifications"><span class="sb13-menu-icon">♢</span><span><strong>Notifications</strong><small>Ne rien manquer</small></span><b>›</b></a>
+  <a class="sb13-menu-tile" href="#gg-search"><span class="sb13-menu-icon">⌕</span><span><strong>Recherche</strong><small>Membres et publications</small></span><b>›</b></a>
+  <a class="sb13-menu-tile" href="#gg-news"><span class="sb13-menu-icon">▤</span><span><strong>Actualités</strong><small>Le monde en direct</small></span><b>›</b></a>
+  <a class="sb13-menu-tile" href="#v3-call-to"><span class="sb13-menu-icon">◉</span><span><strong>Appels audio & vidéo</strong><small>Appeler tes amis</small></span><b>›</b></a>
+  <a class="sb13-menu-tile" href="#v3-albums"><span class="sb13-menu-icon">▣</span><span><strong>Albums privés</strong><small>Tes médias protégés</small></span><b>›</b></a>
+ </div>
+ <p class="sb13-menu-foot">12 espaces pour partager, créer et rester connecté.</p>
+</section>
+
 <div class="gg-v12-hero"><span class="gg-v12-kicker">SB13 · RÉSEAU SOCIAL</span><h1>Partage tes moments.</h1><p class="intro">Le réseau social qui te connecte au monde.</p></div><nav id="gg-v4-nav" class="gg-v4-nav" aria-label="Navigation principale"><a href="#feed">Accueil</a><a href="#gg-news">Actualités</a><a href="#gg-trends">Tendances</a><a href="#gg-search">Recherche</a><a href="#gg-notifications">Notifications</a><a href="#sb13-v3">Fonctions SB13</a><a href="#member-area">Mon espace</a></nav><p class="intro">Crée ton compte, retrouve tes amis et partage tes publications.</p>
 <section class="trust-panel" aria-labelledby="trust-title">
 <h2 id="trust-title" style="font-size:20px;margin:0">Ta vie privée compte.</h2>
@@ -147,6 +166,9 @@ $('take-photo').addEventListener('click',()=>{const video=$('camera-video');if(!
 $('record-video').addEventListener('click',()=>{if(!cameraStream)return;if(!window.MediaRecorder){message('camera-status','Enregistrement vidéo non pris en charge par ce navigateur.',true);return;}if(recorder&&recorder.state==='recording'){recorder.stop();$('record-video').textContent='● Enregistrer une vidéo';return;}recordedChunks=[];const mime='video/webm';recorder=new MediaRecorder(cameraStream,{mimeType:mime});recorder.ondataavailable=e=>{if(e.data.size)recordedChunks.push(e.data);};recorder.onstop=()=>{const blob=new Blob(recordedChunks,{type:mime});selectedFile=new File([blob],'sb13-video.webm',{type:mime});$('media-file').value='';showPreview();message('camera-status','Vidéo enregistrée ! Tu peux la publier ou la mettre en story.');};recorder.start();$('record-video').textContent='■ Arrêter la vidéo';message('camera-status','Enregistrement en cours…');setTimeout(()=>{if(recorder&&recorder.state==='recording')recorder.stop();$('record-video').textContent='● Enregistrer une vidéo';},30000);});
 
 if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {})); }
+
+const sb13Menu=$('sb13-menu-grid');
+sb13Menu?.addEventListener('click',e=>{const link=e.target.closest('a');if(!link)return;const target=document.querySelector(link.getAttribute('href'));if($('member-area')?.hidden&&target&&(['member-area','v3-filter','v3-voice-to','v3-call-to','v3-albums'].includes(target.id)||target.closest('#member-area'))){e.preventDefault();$('auth-card')?.scrollIntoView({behavior:'smooth',block:'center'});message('auth-status','Connecte-toi pour accéder à cet espace SB13.');return;}if(target)setTimeout(()=>target.scrollIntoView({behavior:'smooth',block:'start'}),0);});
 setupGoogleSignIn();
 (async()=>{try{const me=await api('/api/me');await showMember(me.user,{friendCount:me.friendCount,postCount:me.postCount});await loadStories();}catch{}})();
 </script><script src="/v3.js?v=3" defer></script><script src="/v4.js?v=5" defer></script><footer><strong>SB13</strong><span> · Tes données restent sur le serveur de ton hébergement.</span><span>© 2026 SB13 — Tous droits réservés.</span><span class="owner">Créé et développé par Saa.</span><span>Marque et code source : reproduction ou redistribution non autorisée sans permission.</span></footer></body></html>

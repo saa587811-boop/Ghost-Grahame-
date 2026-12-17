@@ -83,7 +83,7 @@ footer{text-align:center;color:#887d98;font-size:12px;margin-top:30px}footer .ow
   <div class="v3-box"><h3>🗺️ Carte de découverte</h3><button id="v3-discover" type="button">Découvrir autour de moi</button><div id="v3-map-results" class="v3-note">La position ne sera demandée qu’après ton clic.</div></div>
  </div>
 </section>
-<footer>SB13 · Tes données restent sur le serveur de ton hébergement.</footer></main>
+</main>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
@@ -149,4 +149,4 @@ $('record-video').addEventListener('click',()=>{if(!cameraStream)return;if(!wind
 if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {})); }
 setupGoogleSignIn();
 (async()=>{try{const me=await api('/api/me');await showMember(me.user,{friendCount:me.friendCount,postCount:me.postCount});await loadStories();}catch{}})();
-</script><script src="/v3.js?v=3" defer></script><script src="/v4.js?v=5" defer></script><footer>© 2026 SB13 — Tous droits réservés.<span class="owner">Créé et développé par Saa.</span><span>Marque et code source : reproduction ou redistribution non autorisée sans permission.</span></footer></body></html>
+</script><script src="/v3.js?v=3" defer></script><script src="/v4.js?v=5" defer></script><footer><strong>SB13</strong><span> · Tes données restent sur le serveur de ton hébergement.</span><span>© 2026 SB13 — Tous droits réservés.</span><span class="owner">Créé et développé par Saa.</span><span>Marque et code source : reproduction ou redistribution non autorisée sans permission.</span></footer></body></html>

@@ -1,10 +1,10 @@
 'use strict';
-const CACHE='ghostgram-shell-v12-3';
+const CACHE='sb13-shell-v13-1';
 const SHELL=[
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/icons/ghostgram.svg',
+  '/icons/sb13.svg',
   '/v3.css?v=3',
   '/v3.js?v=3',
   '/v4.css?v=5',

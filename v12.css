@@ -29,3 +29,19 @@ body.gg-light .card,body.gg-light .v3-box,body.gg-light .trust-panel,body.gg-lig
 body.gg-light input,body.gg-light textarea,body.gg-light select{background:#fff!important;color:#211!important;border-color:#d6aaaa!important}
 @media(max-width:480px){.gg-v12-hero{padding:18px 16px;border-radius:18px}.brand{gap:7px}.brand img{width:34px;height:34px}}
 @media(prefers-reduced-motion:reduce){button,.gg-v4-nav a{transition:none}}
+
+/* Suppression définitive de l'ancienne palette violette */
+:root{--violet:#b30000!important;--pink:#ff1a1a!important;--line:#4a1111!important;--muted:#b9a5a5!important}
+.brand span{background:linear-gradient(90deg,#fff,#e6e6e6)!important;background-clip:text!important;color:transparent!important}
+button{background:linear-gradient(135deg,#ff1a1a,#b30000)!important;color:#fff!important}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline-color:#ff5555!important}
+input:focus,textarea:focus,select:focus{border-color:#ff1a1a!important;box-shadow:0 0 10px #ff1a1a55!important}
+.profile-card{background:linear-gradient(135deg,#260909,#111 65%,#1d0808)!important;border-color:#8f2020!important}
+.profile-avatar,.avatar{background:linear-gradient(135deg,#ff3030,#920000)!important;border-color:#ff7777!important}
+.member-badge{background:#351010!important;border-color:#8f2020!important;color:#ffe5e5!important}
+.story-tile{background:#151010!important;border-color:#571717!important}
+.gg-v4-nav a[aria-current="location"]{border-color:#ff3030!important;background:#ff303022!important}
+.gg-v4-tag{color:#ffaaaa!important;border-color:#8f2020!important}
+.map-link{border-color:#571717!important}
+.qr-area{border:1px solid #8f2020!important}
+footer .owner{color:#ff7777!important}

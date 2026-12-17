@@ -1,4 +1,4 @@
-/* GhostGram V12 — thème rouge, noir et argent */
+/* SB13 — thème rouge et noir */
 :root{color-scheme:dark;--gg-bg:#070707;--gg-card:#120707;--gg-red:#ff1a1a;--gg-red-dark:#b30000;--gg-silver:#e6e6e6;--gg-muted:#b9a5a5}
 body{background:radial-gradient(circle at top,#2a0000 0%,#070707 60%)!important;color:var(--gg-silver)!important}
 .brand span{background:linear-gradient(90deg,#fff,#9a9a9a)!important;background-clip:text!important;color:transparent!important}

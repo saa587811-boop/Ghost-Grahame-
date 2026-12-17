@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='sb13-shell-v13-1';
+const CACHE='sb13-shell-v14-1';
 const SHELL=[
   '/',
   '/index.html',
@@ -7,9 +7,9 @@ const SHELL=[
   '/icons/sb13.svg',
   '/v3.css?v=3',
   '/v3.js?v=3',
-  '/v4.css?v=5',
+  '/v4.css?v=6',
   '/v4.js?v=5',
-  '/v12.css?v=14'
+  '/v12.css?v=16'
 ];
 self.addEventListener('install',event=>{
   event.waitUntil(

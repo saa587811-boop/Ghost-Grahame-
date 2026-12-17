@@ -1,8 +1,8 @@
-name: GhostGram checks
+name: SB13 checks
 
 on:
   push:
-    branches: [main, ghostgram-v1-improvements]
+    branches: [main, sb13-v1-improvements]
   pull_request:
     branches: [main]
 

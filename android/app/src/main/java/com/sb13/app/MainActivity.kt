@@ -1,4 +1,4 @@
-package com.ghostgram.v12
+package com.sb13.app
 
 import android.Manifest
 import android.app.Activity
@@ -141,7 +141,7 @@ class MainActivity : Activity() {
             visibility = View.GONE
 
             errorMessageText = TextView(this@MainActivity).apply {
-                text = "Connexion impossible à GhostGram V12"
+                text = "Connexion impossible à SB13"
                 setTextColor(Color.WHITE)
                 textSize = 18f
                 gravity = Gravity.CENTER
@@ -301,7 +301,7 @@ class MainActivity : Activity() {
                 super.onPageFinished(view, url)
                 progressBar.visibility = View.GONE
                 errorOverlay.visibility = View.GONE
-                title = "GHOSTGRAM V12"
+                title = "SB13"
             }
 
             override fun onReceivedError(
@@ -314,7 +314,7 @@ class MainActivity : Activity() {
                     progressBar.visibility = View.GONE
                     errorMessageText.text =
                         error?.description?.toString()?.takeIf { it.isNotBlank() }
-                            ?: "Erreur réseau lors du chargement de GhostGram V12"
+                            ?: "Erreur réseau lors du chargement de SB13"
                     errorOverlay.visibility = View.VISIBLE
                 }
             }
@@ -331,7 +331,7 @@ class MainActivity : Activity() {
                         url, contentDisposition, mimeType
                     )
                     setTitle(fileName)
-                    setDescription("Téléchargement GhostGram V12")
+                    setDescription("Téléchargement SB13")
                     setNotificationVisibility(
                         DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
                     )

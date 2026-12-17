@@ -18,6 +18,5 @@
 <path d="m222 331 13 20 12-20 13 20 13-20 13 20 13-20" fill="none" stroke="#eee" stroke-width="7" stroke-linejoin="round"/>
 <path d="M45 405c69 48 137 66 211 66s142-18 211-66" fill="none" stroke="url(#red)" stroke-width="12" stroke-linecap="round" filter="url(#glow)"/>
 <path d="M72 115c-24 34-34 66-29 99M440 115c24 34 34 66 29 99" fill="none" stroke="#ff3030" stroke-width="7" stroke-linecap="round" opacity=".8"/>
-<text x="256" y="432" text-anchor="middle" font-family="Arial,sans-serif" font-size="35" font-weight="900" letter-spacing="2" fill="url(#silver)" stroke="#050505" stroke-width="5" paint-order="stroke">GHOSTGRAM</text>
-<text x="256" y="474" text-anchor="middle" font-family="Arial,sans-serif" font-size="35" font-weight="900" letter-spacing="5" fill="url(#red)" stroke="#050505" stroke-width="5" paint-order="stroke">V12</text>
+<text x="256" y="432" text-anchor="middle" font-family="Arial,sans-serif" font-size="35" font-weight="900" letter-spacing="2" fill="url(#silver)" stroke="#050505" stroke-width="5" paint-order="stroke">SB13</text>
 </svg>

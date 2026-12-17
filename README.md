@@ -1,6 +1,6 @@
-# GhostGram V1
+# SB13 V1
 
-GhostGram est une application sociale web installable (PWA), en français.
+SB13 est une application sociale web installable (PWA), en français.
 
 ## Fonctionnalités présentes
 
@@ -51,7 +51,7 @@ Le dépôt inclut une vérification automatique de syntaxe Node.js pour le serve
 Version de présentation : **1.0.0**. Cette documentation décrit les fonctionnalités de l'interface actuelle ; elle ne constitue pas une certification de sécurité ni une confirmation de déploiement en production.
 
 
-## GhostGram V3
+## SB13 V3
 
 - Fil de vidéos vertical avec défilement aimanté.
 - Filtres photo/vidéo sur les aperçus et la prévisualisation caméra.
@@ -82,7 +82,7 @@ Les publications ne sont visibles sur la carte que si elles contiennent des coor
 Ces protections réduisent certains risques mais ne remplacent pas un audit de sécurité ni des essais multi-appareils avant la mise en production.
 
 
-## GhostGram V4 — actualités et découverte
+## SB13 V4 — actualités et découverte
 
 - Navigation mobile vers l'accueil, les actualités, les tendances, la recherche, les notifications, les communautés et le profil.
 - Actualités du monde, France, sport, technologie, culture et événements via des flux RSS Google Actualités, avec cache serveur de cinq minutes.
@@ -93,9 +93,9 @@ Ces protections réduisent certains risques mais ne remplacent pas un audit de s
 
 ### Limites V4
 
-- Les articles sont des liens vers les médias d'origine ; GhostGram ne republie pas leur contenu.
+- Les articles sont des liens vers les médias d'origine ; SB13 ne republie pas leur contenu.
 - Les actualités dépendent de la disponibilité des flux RSS Google Actualités.
-- Les tendances reflètent uniquement les publications GhostGram visibles par le visiteur, pas une mesure mondiale.
+- Les tendances reflètent uniquement les publications SB13 visibles par le visiteur, pas une mesure mondiale.
 - Les notifications actuelles couvrent les demandes d'amis et les commentaires ; elles ne sont pas encore des notifications push.
 - Les événements sont une rubrique de recherche d'articles, pas encore un calendrier d'événements vérifiés.
 

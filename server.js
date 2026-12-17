@@ -1,4 +1,4 @@
-// GhostGram — comptes, profils, amis et publications persistants (Node.js 18+)
+// SB13 — comptes, profils, amis et publications persistants (Node.js 18+)
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -83,7 +83,7 @@ function distanceKm(lat1, lon1, lat2, lon2) {
 }
 function getSession(req) {
   const cookies = Object.fromEntries((req.headers.cookie || '').split(';').map(v => v.trim().split('=').map(decodeURIComponent)).filter(v => v.length === 2));
-  const sid = cookies.ghostgram_session;
+  const sid = cookies.sb13_session;
   const session = sid && sessions.get(sid);
   if (!session || session.expires < Date.now()) {
     if (sid) sessions.delete(sid);
@@ -94,7 +94,7 @@ function getSession(req) {
 }
 function sessionCookie(sid, maxAge) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  return 'ghostgram_session=' + encodeURIComponent(sid) + '; HttpOnly; SameSite=Lax; Path=/; Max-Age=' + maxAge + secure;
+  return 'sb13_session=' + encodeURIComponent(sid) + '; HttpOnly; SameSite=Lax; Path=/; Max-Age=' + maxAge + secure;
 }
 function issueSession(user, res) {
   const sid = crypto.randomBytes(32).toString('hex');
@@ -133,7 +133,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
   try {
-    if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, service: 'GhostGram' });
+    if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, service: 'SB13' });
 
     if (req.method === 'GET' && url.pathname === '/api/auth/google/config') {
       return json(res, 200, { enabled: !!process.env.GOOGLE_CLIENT_ID, clientId: process.env.GOOGLE_CLIENT_ID || '' });
@@ -157,7 +157,7 @@ const server = http.createServer(async (req, res) => {
         while (db.users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
           username = (base.slice(0, 15) + '_' + crypto.randomBytes(3).toString('hex')).slice(0, 24);
         }
-        user = { id: crypto.randomUUID(), username, googleSub: profile.sub, email: profile.email, salt: null, passwordHash: null, bio: 'Nouveau membre GhostGram', avatar: '👤', private: false, friends: [], createdAt: new Date().toISOString() };
+        user = { id: crypto.randomUUID(), username, googleSub: profile.sub, email: profile.email, salt: null, passwordHash: null, bio: 'Nouveau membre SB13', avatar: '👤', private: false, friends: [], createdAt: new Date().toISOString() };
         db.users.push(user); saveDb();
       }
       issueSession(user, res);
@@ -175,7 +175,7 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname.endsWith('/register')) {
         if (user) return json(res, 409, { error: 'Ce pseudo est déjà utilisé.' });
         const salt = crypto.randomBytes(16).toString('hex');
-        user = { id: crypto.randomUUID(), username, salt, passwordHash: passwordHash(password, salt), bio: 'Nouveau membre GhostGram', avatar: '👤', private: false, friends: [], createdAt: new Date().toISOString() };
+        user = { id: crypto.randomUUID(), username, salt, passwordHash: passwordHash(password, salt), bio: 'Nouveau membre SB13', avatar: '👤', private: false, friends: [], createdAt: new Date().toISOString() };
         db.users.push(user); saveDb();
       } else {
         if (!user || !crypto.timingSafeEqual(Buffer.from(passwordHash(password, user.salt), 'hex'), Buffer.from(user.passwordHash, 'hex'))) {
@@ -186,8 +186,8 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { user: publicUser(user) });
     }
     if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
-      const sid = (req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('ghostgram_session='));
-      if (sid) sessions.delete(decodeURIComponent(sid.slice('ghostgram_session='.length)));
+      const sid = (req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('sb13_session='));
+      if (sid) sessions.delete(decodeURIComponent(sid.slice('sb13_session='.length)));
       return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie('', 0) });
     }
     if (req.method === 'GET' && url.pathname === '/api/me') {
@@ -247,7 +247,7 @@ const server = http.createServer(async (req, res) => {
     }
 
 
-    // GhostGram V4: actualités publiques via des flux RSS Google Actualités prédéfinis.
+    // SB13 V4: actualités publiques via des flux RSS Google Actualités prédéfinis.
     if (req.method === 'GET' && url.pathname === '/api/v4/news') {
       const categories = {
         world: 'https://news.google.com/rss/headlines/section/topic/WORLD?hl=fr&gl=FR&ceid=FR:fr',
@@ -263,7 +263,7 @@ const server = http.createServer(async (req, res) => {
       const cacheKey = category;
       const cached = newsCache.get(cacheKey);
       if (cached && cached.expiresAt > Date.now()) return json(res, 200, { category, items: cached.items, cached: true });
-      const response = await fetch(feedUrl, { headers: { 'User-Agent': 'GhostGram/4.0 news-reader' }, signal: AbortSignal.timeout(8000) });
+      const response = await fetch(feedUrl, { headers: { 'User-Agent': 'SB13/4.0 news-reader' }, signal: AbortSignal.timeout(8000) });
       if (!response.ok) return json(res, 502, { error: 'Le service d’actualités est temporairement indisponible.' });
       const xml = await response.text();
       const decodeXml = value => value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
@@ -298,7 +298,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { notifications: [...incoming, ...comments].sort((a,b) => new Date(b.createdAt)-new Date(a.createdAt)).slice(0,30) });
     }
 
-    // GhostGram V3 APIs
+    // SB13 V3 APIs
 
     if (req.method === 'GET' && url.pathname === '/api/v3/communities') {
       if (!me) return json(res,401,{error:'Connexion obligatoire.'});
@@ -504,4 +504,4 @@ const server = http.createServer(async (req, res) => {
     if (!error.status) console.error(error);
   }
 });
-server.listen(PORT, '0.0.0.0', () => console.log('GhostGram prêt sur le port ' + PORT));
+server.listen(PORT, '0.0.0.0', () => console.log('SB13 prêt sur le port ' + PORT));

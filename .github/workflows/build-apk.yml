@@ -1,9 +1,9 @@
-name: Build GhostGram V12 Android APK
+name: Build SB13 Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/ghostgram-v12-android-connection]
+    branches: [main, fix/sb13-v12-android-connection]
     paths:
       - 'index.html'
       - 'server.js'
@@ -46,14 +46,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
-          key: ghostgram-android-debug-signing-v1
+          key: sb13-android-debug-signing-v1
       - name: Build installable debug APK
         working-directory: android
         run: gradle --no-daemon assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: GhostGram-V12-Android
+          name: SB13-V12-Android
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30

@@ -9,8 +9,8 @@ const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = __dirname;
-const DATA_DIR = path.join(ROOT, '.sb13-storage');
-const DATA_FILE = path.join(DATA_DIR, 'sb13-data.json');
+const DATA_DIR = path.join(ROOT, '.ghostgram-storage');
+const DATA_FILE = path.join(DATA_DIR, 'ghostgram-data.json');
 const MAX_BODY = 20 * 1024;
 const MAX_MEDIA = 30 * 1024 * 1024;
 const MEDIA_DIR = path.join(DATA_DIR, 'media');

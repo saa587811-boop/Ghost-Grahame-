@@ -15,6 +15,21 @@ android {
         versionName '13.0.0'
     }
 
+    signingConfigs {
+        stable {
+            storeFile file(System.getenv('ANDROID_KEYSTORE_PATH') ?: 'sb13-upload.keystore')
+            storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            keyAlias System.getenv('ANDROID_KEY_ALIAS')
+            keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.stable
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

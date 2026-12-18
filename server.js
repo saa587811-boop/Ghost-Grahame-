@@ -280,7 +280,7 @@ const server = http.createServer(async (req, res) => {
         return /^https:\/\//i.test(candidate) ? candidate : '';
       };
       const attribute = (block, tagName, attributeName) => {
-        const pattern = "<" + tagName + "\\\\b[^>]*\\\\b" + attributeName + "=[\"']([^\"']+)[\"']";
+        const pattern = "<" + tagName + "[^>]*" + attributeName + "=[\"']([^\"']+)[\"']";
         const match = block.match(new RegExp(pattern, 'i'));
         return match ? safeMediaUrl(match[1]) : '';
       };

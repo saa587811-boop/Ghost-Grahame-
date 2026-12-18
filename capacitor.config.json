@@ -3,7 +3,7 @@
   "appName": "SB13",
   "webDir": "www",
   "server": {
-    "url": "https://ghostgram-g8o3.onrender.com",
+    "url": "https://sb13-app.onrender.com",
     "cleartext": false
   },
   "android": {

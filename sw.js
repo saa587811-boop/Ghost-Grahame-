@@ -1,10 +1,10 @@
 'use strict';
-const CACHE='sb13-shell-v15-2027';
+const CACHE='sb13-shell-v16-logo';
 const SHELL=[
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/icons/sb13.svg',
+  '/icons/sb13.svg?v=2',
   '/v3.css?v=3',
   '/v3.js?v=3',
   '/v4.css?v=6',

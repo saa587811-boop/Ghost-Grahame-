@@ -23,9 +23,8 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: npm
-      - name: Install dependencies without running package scripts
-        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Create lockfile without running package scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Apply compatible dependency security fixes
         run: npm audit fix --ignore-scripts --no-fund
       - name: Check production dependency vulnerabilities

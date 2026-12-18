@@ -282,12 +282,12 @@ const server = http.createServer(async (req, res) => {
         const description = rawTag(block, 'description');
         const encoded = rawTag(block, 'content:encoded');
         const html = description + ' ' + encoded;
-        const imageTag = html.match(/<img\\b[^>]*\\bsrc=["']([^"']+)["']/i);
+        const imageTag = html.match(/<img\b[^>]*\bsrc=["']([^"']+)["']/i);
         const image = attribute(block, 'media:thumbnail', 'url') ||
           attribute(block, 'media:content', 'url') ||
           (imageTag ? safeMediaUrl(imageTag[1]) : '');
-        const videoEnclosure = block.match(/<enclosure\\b[^>]*\\burl=["']([^"']+)["'][^>]*\\btype=["']video\\/(?:mp4|webm)["']/i);
-        const videoContent = block.match(/<media:content\\b(?=[^>]*\\bmedium=["']video["'])[^>]*\\burl=["']([^"']+)["']/i);
+        const videoEnclosure = block.match(/<enclosure\b[^>]*\burl=["']([^"']+)["'][^>]*\btype=["']video\/(?:mp4|webm)["']/i);
+        const videoContent = block.match(/<media:content\b(?=[^>]*\bmedium=["']video["'])[^>]*\burl=["']([^"']+)["']/i);
         const video = videoEnclosure ? safeMediaUrl(videoEnclosure[1]) : (videoContent ? safeMediaUrl(videoContent[1]) : '');
         return {
           title: tag(block, 'title'),

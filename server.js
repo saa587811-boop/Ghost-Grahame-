@@ -268,9 +268,34 @@ const server = http.createServer(async (req, res) => {
       const xml = await response.text();
       const decodeXml = value => value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
       const tag = (block, name) => { const match = block.match(new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + name + '>','i')); return match ? decodeXml(match[1]).replace(/<[^>]*>/g, '').trim() : ''; };
+      const safeMediaUrl = value => {
+        const candidate = decodeXml(String(value || '').trim()).replace(/^["']|["']$/g, '');
+        return /^https:\/\//i.test(candidate) ? candidate : '';
+      };
+      const attribute = (block, tagName, attributeName) => {
+        const match = block.match(new RegExp('<' + tagName + '\\b[^>]*\\b' + attributeName + '=["\\']([^"\\']+)["\\']', 'i'));
+        return match ? safeMediaUrl(match[1]) : '';
+      };
       const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 20).map(match => {
         const block = match[1], link = tag(block, 'link');
-        return { title: tag(block, 'title'), link: /^https:\/\//i.test(link) ? link : '', source: tag(block, 'source') || 'Google Actualités', publishedAt: tag(block, 'pubDate') };
+        const description = tag(block, 'description');
+        const encoded = tag(block, 'content:encoded');
+        const html = description + ' ' + encoded;
+        const imageTag = html.match(/<img\\b[^>]*\\bsrc=["']([^"']+)["']/i);
+        const image = attribute(block, 'media:thumbnail', 'url') ||
+          attribute(block, 'media:content', 'url') ||
+          (imageTag ? safeMediaUrl(imageTag[1]) : '');
+        const videoEnclosure = block.match(/<enclosure\\b[^>]*\\burl=["']([^"']+)["'][^>]*\\btype=["']video\\/(?:mp4|webm)["']/i);
+        const videoContent = block.match(/<media:content\\b(?=[^>]*\\bmedium=["']video["'])[^>]*\\burl=["']([^"']+)["']/i);
+        const video = videoEnclosure ? safeMediaUrl(videoEnclosure[1]) : (videoContent ? safeMediaUrl(videoContent[1]) : '');
+        return {
+          title: tag(block, 'title'),
+          link: /^https:\/\//i.test(link) ? link : '',
+          source: tag(block, 'source') || 'Google Actualités',
+          publishedAt: tag(block, 'pubDate'),
+          image,
+          video
+        };
       }).filter(item => item.title && item.link);
       newsCache.set(cacheKey, { items, expiresAt: Date.now() + 5 * 60 * 1000 });
       return json(res, 200, { category, items, cached: false });

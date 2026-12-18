@@ -267,7 +267,7 @@ const server = http.createServer(async (req, res) => {
       if (!response.ok) return json(res, 502, { error: 'Le service d’actualités est temporairement indisponible.' });
       const xml = await response.text();
       const decodeXml = value => value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
-      const escapeRegExp = value => String(value).replace(/[.*+?^\${}()|[\]\\]/g, '\\$&');
+      const escapeRegExp = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const rawTag = (block, name) => {
         const escapedName = escapeRegExp(name);
         const pattern = '<' + escapedName + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + escapedName + '>';
@@ -276,11 +276,11 @@ const server = http.createServer(async (req, res) => {
       };
       const tag = (block, name) => rawTag(block, name).replace(/<[^>]*>/g, '').trim();
       const safeMediaUrl = value => {
-        const candidate = decodeXml(String(value || '').trim()).replace(/^["']|["']$/g, '');
+        const candidate = decodeXml(String(value || '').trim()).replace(/^['"]|['"]$/g, '');
         return /^https:\/\//i.test(candidate) ? candidate : '';
       };
       const attribute = (block, tagName, attributeName) => {
-        const pattern = \`<\${tagName}\\b[^>]*\\b\${attributeName}=["']([^"']+)["']\`;
+        const pattern = "<" + tagName + "\\\\b[^>]*\\\\b" + attributeName + "=[\"']([^\"']+)[\"']";
         const match = block.match(new RegExp(pattern, 'i'));
         return match ? safeMediaUrl(match[1]) : '';
       };

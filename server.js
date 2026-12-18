@@ -274,7 +274,8 @@ const server = http.createServer(async (req, res) => {
         return /^https:\/\//i.test(candidate) ? candidate : '';
       };
       const attribute = (block, tagName, attributeName) => {
-        const match = block.match(new RegExp('<' + tagName + '\\b[^>]*\\b' + attributeName + '=["\\']([^"\\']+)["\\']', 'i'));
+        const pattern = `<${tagName}\\b[^>]*\\b${attributeName}=["']([^"']+)["']`;
+        const match = block.match(new RegExp(pattern, 'i'));
         return match ? safeMediaUrl(match[1]) : '';
       };
       const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 20).map(match => {

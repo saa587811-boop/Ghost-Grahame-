@@ -7,3 +7,14 @@
 .gg-v4-item a{display:block;line-height:1.4}
 .gg-v4-panel:focus{outline:none}
 @media(max-width:600px){.gg-v4-nav{margin-inline:-16px;padding:10px 16px}.gg-v4-nav a{font-size:12px;padding:9px 11px}.gg-v4-panel{scroll-margin-top:68px}}
+
+/* SB13 news cards: editorial thumbnails and inline video */
+.gg-v4-news-card{display:grid;grid-template-columns:112px minmax(0,1fr);gap:13px;align-items:start;padding:11px}
+.gg-v4-news-copy{min-width:0}
+.gg-v4-news-copy .gg-v4-tag{margin-bottom:7px}
+.gg-v4-news-copy>a{display:block;color:var(--text);font-weight:750;line-height:1.4;text-decoration:none}
+.gg-v4-news-copy>a:hover{text-decoration:underline}
+.gg-v4-news-image{display:block;width:112px;height:82px;object-fit:cover;border-radius:11px;background:#171717}
+.gg-v4-news-video{display:block;width:100%;max-height:230px;grid-column:1/-1;aspect-ratio:16/9;object-fit:contain;background:#050505;border-radius:12px}
+.gg-v4-news-card:has(.gg-v4-news-video){grid-template-columns:minmax(0,1fr)}
+@media(max-width:380px){.gg-v4-news-card{grid-template-columns:88px minmax(0,1fr);gap:10px}.gg-v4-news-image{width:88px;height:72px}}

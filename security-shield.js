@@ -115,4 +115,124 @@
   } else {
     install();
   }
+
+  // Native Android diagnostics: real read-only values supplied by MainActivity.kt.
+  const installNativeScanner = () => {
+    const panel = document.getElementById('graphene-shield') ||
+      document.getElementById('sb13-graphene-shield');
+    if (!panel || panel.querySelector('#sb13-native-scan')) return;
+
+    const card = document.createElement('section');
+    card.id = 'sb13-native-scan';
+    card.className = 'v3-box';
+    card.style.marginTop = '14px';
+
+    const title = document.createElement('h3');
+    title.textContent = 'Scan réel du téléphone Android';
+    const intro = document.createElement('p');
+    intro.className = 'small-note';
+    intro.textContent = 'Contrôle local des réglages Android accessibles à SB13. Aucune donnée personnelle n’est envoyée.';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'sb13-native-scan-button';
+    button.textContent = '🔥 Lancer le scan Android';
+    const summary = document.createElement('p');
+    summary.id = 'sb13-native-scan-summary';
+    summary.className = 'status';
+    summary.setAttribute('role', 'status');
+    summary.setAttribute('aria-live', 'polite');
+    const results = document.createElement('ul');
+    results.id = 'sb13-native-scan-results';
+    const disclaimer = document.createElement('p');
+    disclaimer.className = 'small-note';
+    disclaimer.textContent = 'Limites : ce contrôle ne fouille pas les données privées des autres applications et ne remplace pas un antivirus. Les indices de root ne sont pas une preuve.';
+
+    card.append(title, intro, button, summary, results, disclaimer);
+    panel.append(card);
+
+    const addResult = (label, detail, state) => {
+      const item = document.createElement('li');
+      item.textContent = (state === 'ok' ? '✓ ' : state === 'warning' ? '⚠ ' : '• ') + label + ' : ' + detail;
+      results.append(item);
+    };
+    const dateText = value => {
+      if (!value || value === '0000-00-00') return 'non communiqué';
+      const date = new Date(value + 'T00:00:00');
+      return Number.isNaN(date.valueOf()) ? value : date.toLocaleDateString('fr-FR');
+    };
+
+    button.addEventListener('click', () => {
+      results.replaceChildren();
+      summary.textContent = 'Analyse en cours…';
+      button.disabled = true;
+      try {
+        if (!window.SB13Security || typeof window.SB13Security.getDeviceSecurityReport !== 'function') {
+          throw new Error('Scan natif disponible uniquement dans l’application Android SB13 à jour.');
+        }
+        const report = JSON.parse(window.SB13Security.getDeviceSecurityReport());
+        if (!report.available) throw new Error(report.error || 'Diagnostic indisponible.');
+
+        addResult('Version Android', report.androidRelease + ' (API ' + report.androidSdk + ')', 'ok');
+        addResult('Correctif de sécurité', dateText(report.securityPatch),
+          report.securityPatch && report.securityPatch !== '0000-00-00' ? 'ok' : 'unknown');
+        addResult('Verrouillage écran', report.screenLock ? 'activé' : 'non détecté',
+          report.screenLock ? 'ok' : 'warning');
+
+        const encryption = {
+          active: 'chiffrement actif',
+          active_per_user: 'chiffrement actif par utilisateur',
+          inactive: 'chiffrement inactif',
+          activating: 'activation en cours',
+          unsupported_or_unknown: 'non pris en charge ou statut inconnu',
+          unknown: 'statut inconnu'
+        }[report.encryption] || 'statut inconnu';
+        addResult('Chiffrement', encryption,
+          report.encryption === 'active' || report.encryption === 'active_per_user' ? 'ok' :
+          report.encryption === 'inactive' ? 'warning' : 'unknown');
+
+        addResult('Options développeur', report.developerOptions ? 'activées' : 'désactivées',
+          report.developerOptions ? 'warning' : 'ok');
+        addResult('Débogage USB (ADB)', report.adbEnabled ? 'activé' : 'désactivé',
+          report.adbEnabled ? 'warning' : 'ok');
+        addResult('Indices de root', report.rootIndicators ?
+          'indice détecté (à vérifier, faux positifs possibles)' : 'aucun indice courant détecté',
+          report.rootIndicators ? 'warning' : 'ok');
+        addResult('Connexion réseau', report.networkValidated ? 'connectivité validée' :
+          report.networkConnected ? 'réseau présent, validation indisponible' : 'pas de réseau validé',
+          report.networkValidated ? 'ok' : 'warning');
+        addResult('Version de l’application', report.appDebuggable ?
+          'build de débogage détecté' : 'build non marqué débogable',
+          report.appDebuggable ? 'warning' : 'ok');
+
+        const warnings = [
+          !report.screenLock,
+          report.encryption === 'inactive',
+          report.developerOptions,
+          report.adbEnabled,
+          report.rootIndicators,
+          !report.networkValidated,
+          report.appDebuggable
+        ].filter(Boolean).length;
+        summary.textContent = warnings === 0 ?
+          'Contrôles terminés : aucun avertissement parmi les contrôles disponibles.' :
+          'Contrôles terminés : ' + warnings + ' point(s) à vérifier. Consulte les détails ci-dessous.';
+        const time = new Date(report.checkedAt).toLocaleString('fr-FR');
+        const footer = document.createElement('li');
+        footer.textContent = 'Analyse locale terminée le ' + time + '. ' + report.privacy;
+        results.append(footer);
+      } catch (error) {
+        summary.textContent = error && error.message ? error.message : 'Impossible de lancer le diagnostic.';
+        addResult('Disponibilité', summary.textContent, 'warning');
+      } finally {
+        button.disabled = false;
+      }
+    });
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', installNativeScanner, { once: true });
+  } else {
+    installNativeScanner();
+  };
+
 })();

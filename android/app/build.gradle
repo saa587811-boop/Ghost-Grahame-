@@ -3,6 +3,15 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// Use the existing upload key when configured. Otherwise let Android Gradle
+// use its standard debug key so CI can still produce a test APK.
+def stableKeystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+def hasStableSigning = stableKeystorePath &&
+        file(stableKeystorePath).exists() &&
+        System.getenv('ANDROID_KEYSTORE_PASSWORD') &&
+        System.getenv('ANDROID_KEY_ALIAS') &&
+        System.getenv('ANDROID_KEY_PASSWORD')
+
 android {
     namespace 'com.sb13.app'
     compileSdk 35
@@ -15,18 +24,22 @@ android {
         versionName '13.0.0'
     }
 
-    signingConfigs {
-        stable {
-            storeFile file(System.getenv('ANDROID_KEYSTORE_PATH') ?: 'sb13-upload.keystore')
-            storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
-            keyAlias System.getenv('ANDROID_KEY_ALIAS')
-            keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+    if (hasStableSigning) {
+        signingConfigs {
+            stable {
+                storeFile file(stableKeystorePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig signingConfigs.stable
+            if (hasStableSigning) {
+                signingConfig signingConfigs.stable
+            }
         }
     }
 

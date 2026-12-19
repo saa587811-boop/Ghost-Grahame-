@@ -24,3 +24,5 @@ jobs:
         run: node --check v3.js
       - name: Check V4 browser script syntax
         run: node --check v4.js
+      - name: Check SB13 world suite syntax
+        run: node --check sb13-world-suite.js

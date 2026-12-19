@@ -4,8 +4,8 @@
 
 ## Identité et règles du projet
 
-- Nom : **SB13 ÉDITION MONDIALE** / **GhostGram**.
-- Identité visuelle : rouge, noir et argent, avec le fantôme SB13.
+- Nom : **SB13 ÉDITION MONDIALE** / **SB13**.
+- Identité visuelle : rouge, noir et argent, avec le symbole SB13.
 - Conserver les fonctions sociales existantes et leur compatibilité mobile/PWA.
 - Un compte SB13 unique doit, à terme, donner accès aux différents espaces.
 - **Ne pas ajouter de messages éphémères** : cette fonction a été explicitement exclue.
@@ -13,7 +13,7 @@
 
 ## Espaces et programmes demandés
 
-### 1. Réseau social GhostGram
+### 1. Réseau social SB13
 - Comptes, connexion, profils publics ou privés, avatars et QR de profil.
 - Amis, demandes d'amis, communautés et groupes.
 - Publications texte, photos et vidéos, fil d'actualité, commentaires et hashtags.

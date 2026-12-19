@@ -49,6 +49,7 @@ class MainActivity : Activity() {
 
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var mainFrameLoadFailed = false
 
     private val fileRequest = 1001
     private val mediaPermissionRequest = 1002
@@ -224,7 +225,9 @@ class MainActivity : Activity() {
                 setBackgroundColor(Color.parseColor("#FF1E2D"))
                 setTextColor(Color.WHITE)
                 setOnClickListener {
+                    mainFrameLoadFailed = false
                     errorOverlay.visibility = View.GONE
+                    progressBar.visibility = View.VISIBLE
                     webView.loadUrl(startUrl)
                 }
             }
@@ -369,11 +372,20 @@ class MainActivity : Activity() {
                 }
             }
 
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                mainFrameLoadFailed = false
+                errorOverlay.visibility = View.GONE
+                progressBar.visibility = View.VISIBLE
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 progressBar.visibility = View.GONE
-                errorOverlay.visibility = View.GONE
-                title = "SB13"
+                if (!mainFrameLoadFailed) {
+                    errorOverlay.visibility = View.GONE
+                    title = "SB13"
+                }
             }
 
             override fun onReceivedError(
@@ -383,12 +395,40 @@ class MainActivity : Activity() {
             ) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
+                    mainFrameLoadFailed = true
                     progressBar.visibility = View.GONE
                     errorMessageText.text =
                         error?.description?.toString()?.takeIf { it.isNotBlank() }
                             ?: "Erreur réseau lors du chargement de SB13"
                     errorOverlay.visibility = View.VISIBLE
                 }
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: WebResourceResponse?
+            ) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                if (request?.isForMainFrame == true) {
+                    mainFrameLoadFailed = true
+                    progressBar.visibility = View.GONE
+                    val status = errorResponse?.statusCode ?: 0
+                    errorMessageText.text = "Le serveur SB13 a répondu avec une erreur HTTP $status."
+                    errorOverlay.visibility = View.VISIBLE
+                }
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: android.net.http.SslError?
+            ) {
+                handler?.cancel()
+                mainFrameLoadFailed = true
+                progressBar.visibility = View.GONE
+                errorMessageText.text = "Connexion sécurisée impossible. Vérifie la date, l'heure et le réseau du téléphone."
+                errorOverlay.visibility = View.VISIBLE
             }
         }
     }
@@ -432,7 +472,9 @@ class MainActivity : Activity() {
             override fun onAvailable(network: Network) {
                 runOnUiThread {
                     if (errorOverlay.visibility == View.VISIBLE) {
+                        mainFrameLoadFailed = false
                         errorOverlay.visibility = View.GONE
+                        progressBar.visibility = View.VISIBLE
                         webView.loadUrl(startUrl)
                     }
                 }

@@ -3,7 +3,7 @@ name: Build SB13 Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/sb13-v12-android-connection]
+    branches: [main, fix/sb13-v12-android-connection, feature/sb13-unified-red-flame]
     paths:
       - 'index.html'
       - 'server.js'

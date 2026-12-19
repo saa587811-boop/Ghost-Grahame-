@@ -1,6 +1,6 @@
 {
   "appId": "com.sb13.app",
-  "appName": "SB13",
+  "appName": "GhostGram",
   "webDir": "www",
   "server": {
     "url": "https://sb13-app.onrender.com",

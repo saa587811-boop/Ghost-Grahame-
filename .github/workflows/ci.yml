@@ -2,7 +2,7 @@ name: SB13 checks
 
 on:
   push:
-    branches: [main, sb13-v1-improvements, feature/sb13-unified-red-flame]
+    branches: [main, sb13-v1-improvements, feature/sb13-unified-red-flame, release/sb13-v12-branding]
   pull_request:
     branches: [main]
 
@@ -26,3 +26,7 @@ jobs:
         run: node --check v4.js
       - name: Check SB13 world suite syntax
         run: node --check sb13-world-suite.js
+      - name: Check SB13 suite syntax
+        run: node --check sb13-suite.js
+      - name: Check security shield syntax
+        run: node --check security-shield.js

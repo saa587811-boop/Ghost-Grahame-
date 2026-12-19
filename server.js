@@ -4,6 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { Pool } = require('pg');
 const { OAuth2Client } = require('google-auth-library');
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
@@ -20,13 +21,60 @@ const authAttempts = new Map();
 const newsCache = new Map();
 let db = { users: [], posts: [], requests: [], media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [] };
 
-try {
-  const saved = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) db = { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], ...saved };
-} catch (error) {
-  if (error.code !== 'ENOENT') console.error('Lecture des données impossible:', error.message);
+const pool = process.env.DATABASE_URL ? new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: false },
+  max: 5,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000
+}) : null;
+
+function readLocalDb() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    if (saved && Array.isArray(saved.users) && Array.isArray(saved.posts) && Array.isArray(saved.requests)) {
+      return { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], ...saved };
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.error('Lecture des données locales impossible:', error.message);
+  }
+  return null;
 }
-function saveDb() {
+
+async function initializeDatabase() {
+  const local = readLocalDb();
+  if (!pool) {
+    if (local) db = local;
+    return;
+  }
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS sb13_app_state (
+      id SMALLINT PRIMARY KEY CHECK (id = 1),
+      data JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  const result = await pool.query('SELECT data FROM sb13_app_state WHERE id = 1');
+  if (result.rows.length) {
+    db = { media: [], stories: [], comments: [], groups: [], groupMessages: [], voiceMessages: [], callSignals: [], albums: [], ...result.rows[0].data };
+  } else {
+    if (local) db = local;
+    await pool.query(
+      'INSERT INTO sb13_app_state (id, data, updated_at) VALUES (1, $1::jsonb, NOW()) ON CONFLICT (id) DO NOTHING',
+      [JSON.stringify(db)]
+    );
+  }
+  console.log('SB13 données persistantes : PostgreSQL connecté.');
+}
+
+async function saveDb() {
+  if (pool) {
+    await pool.query(
+      'INSERT INTO sb13_app_state (id, data, updated_at) VALUES (1, $1::jsonb, NOW()) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()',
+      [JSON.stringify(db)]
+    );
+    return;
+  }
   fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   const temp = DATA_FILE + '.tmp';
   fs.writeFileSync(temp, JSON.stringify(db), { mode: 0o600 });
@@ -133,7 +181,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
   try {
-    if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, service: 'SB13' });
+    if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, service: 'SB13', persistence: pool ? 'supabase-postgres' : 'local-file', databaseConfigured: !!pool });
 
     if (req.method === 'GET' && url.pathname === '/api/auth/google/config') {
       return json(res, 200, { enabled: !!process.env.GOOGLE_CLIENT_ID, clientId: process.env.GOOGLE_CLIENT_ID || '' });
@@ -158,7 +206,7 @@ const server = http.createServer(async (req, res) => {
           username = (base.slice(0, 15) + '_' + crypto.randomBytes(3).toString('hex')).slice(0, 24);
         }
         user = { id: crypto.randomUUID(), username, googleSub: profile.sub, email: profile.email, salt: null, passwordHash: null, bio: 'Nouveau membre SB13', avatar: '👤', private: false, friends: [], createdAt: new Date().toISOString() };
-        db.users.push(user); saveDb();
+        db.users.push(user); await saveDb();
       }
       issueSession(user, res);
       return json(res, 200, { user: publicUser(user) });
@@ -176,7 +224,7 @@ const server = http.createServer(async (req, res) => {
         if (user) return json(res, 409, { error: 'Ce pseudo est déjà utilisé.' });
         const salt = crypto.randomBytes(16).toString('hex');
         user = { id: crypto.randomUUID(), username, salt, passwordHash: passwordHash(password, salt), bio: 'Nouveau membre SB13', avatar: '👤', private: false, friends: [], createdAt: new Date().toISOString() };
-        db.users.push(user); saveDb();
+        db.users.push(user); await saveDb();
       } else {
         if (!user || !crypto.timingSafeEqual(Buffer.from(passwordHash(password, user.salt), 'hex'), Buffer.from(user.passwordHash, 'hex'))) {
           return json(res, 401, { error: 'Pseudo ou mot de passe incorrect.' });
@@ -200,7 +248,7 @@ const server = http.createServer(async (req, res) => {
       const bio = clean(data.bio, 90);
       const avatar = clean(data.avatar, 8) || '👤';
       if (typeof data.private !== 'boolean') return json(res, 400, { error: 'Réglage de confidentialité invalide.' });
-      me.bio = bio; me.avatar = avatar; me.private = data.private; saveDb();
+      me.bio = bio; me.avatar = avatar; me.private = data.private; await saveDb();
       return json(res, 200, { user: publicUser(me) });
     }
     if (req.method === 'GET' && url.pathname.startsWith('/api/users/')) {
@@ -223,10 +271,10 @@ const server = http.createServer(async (req, res) => {
       const reverse = db.requests.find(r => r.from === target.id && r.to === me.id);
       if (reverse) {
         db.requests = db.requests.filter(r => r !== reverse);
-        me.friends.push(target.id); target.friends.push(me.id); saveDb();
+        me.friends.push(target.id); target.friends.push(me.id); await saveDb();
         return json(res, 200, { message: 'Vous êtes maintenant amis.' });
       }
-      db.requests.push({ from: me.id, to: target.id, createdAt: new Date().toISOString() }); saveDb();
+      db.requests.push({ from: me.id, to: target.id, createdAt: new Date().toISOString() }); await saveDb();
       return json(res, 201, { message: 'Demande d’ami envoyée.' });
     }
     if (req.method === 'GET' && url.pathname === '/api/friends') {
@@ -243,7 +291,7 @@ const server = http.createServer(async (req, res) => {
       db.requests = db.requests.filter(r => r !== request);
       if (!me.friends.includes(from.id)) me.friends.push(from.id);
       if (!from.friends.includes(me.id)) from.friends.push(me.id);
-      saveDb(); return json(res, 200, { message: 'Demande acceptée.' });
+      await saveDb(); return json(res, 200, { message: 'Demande acceptée.' });
     }
 
 
@@ -335,7 +383,7 @@ const server = http.createServer(async (req, res) => {
       const id=url.pathname.split('/')[4],g=db.groups.find(x=>x.id===id);
       if(!g)return json(res,404,{error:'Communauté introuvable.'});
       if(!g.members.includes(me.id))g.members.push(me.id);
-      saveDb();return json(res,200,{message:'Tu as rejoint la communauté.'});
+      await saveDb();return json(res,200,{message:'Tu as rejoint la communauté.'});
     }
 
     if (req.method === 'POST' && url.pathname === '/api/v3/groups') {
@@ -343,7 +391,7 @@ const server = http.createServer(async (req, res) => {
       const d=await readBody(req), name=clean(d.name,48), description=clean(d.description,240);
       if(name.length<2)return json(res,400,{error:'Nom de groupe trop court.'});
       const g={id:crypto.randomUUID(),name,description,ownerId:me.id,members:[me.id],createdAt:new Date().toISOString()};
-      db.groups.push(g);saveDb();return json(res,201,{group:{id:g.id,name:g.name,description:g.description,members:1}});
+      db.groups.push(g);await saveDb();return json(res,201,{group:{id:g.id,name:g.name,description:g.description,members:1}});
     }
     if (req.method === 'GET' && url.pathname === '/api/v3/groups') {
       if(!me)return json(res,401,{error:'Connexion obligatoire.'});
@@ -361,7 +409,7 @@ const server = http.createServer(async (req, res) => {
       if(!g)return json(res,404,{error:'Groupe introuvable ou accès refusé.'});
       const d=await readBody(req),content=clean(d.content,1000);if(!content)return json(res,400,{error:'Message vide.'});
       const m={id:crypto.randomUUID(),groupId:id,author:me.username,content,createdAt:new Date().toISOString()};
-      db.groupMessages.push(m);if(db.groupMessages.length>10000)db.groupMessages=db.groupMessages.slice(-10000);saveDb();return json(res,201,{message:m});
+      db.groupMessages.push(m);if(db.groupMessages.length>10000)db.groupMessages=db.groupMessages.slice(-10000);await saveDb();return json(res,201,{message:m});
     }
     if (req.method === 'POST' && url.pathname === '/api/v3/voice-messages') {
       if(!me)return json(res,401,{error:'Connexion obligatoire.'});
@@ -370,7 +418,7 @@ const server = http.createServer(async (req, res) => {
       if(!peer||peer.id===me.id||!isFriend(me.id,peer.id))return json(res,403,{error:'Messages vocaux réservés aux amis confirmés.'});
       if(!media)return json(res,400,{error:'Fichier vocal introuvable.'});
       const m={id:crypto.randomUUID(),from:me.id,to:peer.id,mediaId:media.id,createdAt:new Date().toISOString()};
-      db.voiceMessages.push(m);saveDb();return json(res,201,{message:{id:m.id,from:me.username,mediaUrl:'/media/'+media.id,createdAt:m.createdAt}});
+      db.voiceMessages.push(m);await saveDb();return json(res,201,{message:{id:m.id,from:me.username,mediaUrl:'/media/'+media.id,createdAt:m.createdAt}});
     }
     if (req.method === 'GET' && url.pathname === '/api/v3/voice-messages') {
       if(!me)return json(res,401,{error:'Connexion obligatoire.'});
@@ -398,7 +446,7 @@ const server = http.createServer(async (req, res) => {
       if (db.callSignals.filter(x => x.from === me.id).length >= 30) return json(res, 429, { error: 'Trop de signaux d’appel. Réessaie dans un instant.' });
       if (db.callSignals.length >= 5000) db.callSignals = db.callSignals.slice(-4000);
       db.callSignals.push({ id: crypto.randomUUID(), from: me.id, to: peer.id, signal: sig, createdAt: now });
-      saveDb();
+      await saveDb();
       return json(res, 201, { ok: true });
     }
     if (req.method === 'GET' && url.pathname === '/api/v3/calls/signals') {
@@ -413,14 +461,14 @@ const server = http.createServer(async (req, res) => {
       }));
       const consumed = new Set(pending.map(x => x.id));
       db.callSignals = db.callSignals.filter(x => !consumed.has(x.id));
-      if (pending.length) saveDb();
+      if (pending.length) await saveDb();
       return json(res, 200, { signals: items });
     }
     if (req.method === 'POST' && url.pathname === '/api/v3/albums') {
       if(!me)return json(res,401,{error:'Connexion obligatoire.'});
       const d=await readBody(req),name=clean(d.name,48),ids=Array.isArray(d.mediaIds)?[...new Set(d.mediaIds)].slice(0,100):[];
       if(name.length<2||!ids.length||ids.some(id=>!db.media.some(m=>m.id===id&&m.ownerId===me.id)))return json(res,400,{error:'Nom ou médias de l’album invalides.'});
-      const a={id:crypto.randomUUID(),ownerId:me.id,name,mediaIds:ids,createdAt:new Date().toISOString()};db.albums.push(a);saveDb();return json(res,201,{album:{id:a.id,name:a.name,count:ids.length,private:true}});
+      const a={id:crypto.randomUUID(),ownerId:me.id,name,mediaIds:ids,createdAt:new Date().toISOString()};db.albums.push(a);await saveDb();return json(res,201,{album:{id:a.id,name:a.name,count:ids.length,private:true}});
     }
     if (req.method === 'GET' && url.pathname === '/api/v3/albums') {
       if(!me)return json(res,401,{error:'Connexion obligatoire.'});
@@ -460,7 +508,7 @@ const server = http.createServer(async (req, res) => {
       fs.mkdirSync(MEDIA_DIR, { recursive: true, mode: 0o700 });
       const id = crypto.randomUUID();
       fs.writeFileSync(path.join(MEDIA_DIR, id + extensions[type]), buffer, { flag: 'wx', mode: 0o600 });
-      db.media.push({ id, ownerId: me.id, type, ext: extensions[type], size: buffer.length, createdAt: new Date().toISOString() }); saveDb();
+      db.media.push({ id, ownerId: me.id, type, ext: extensions[type], size: buffer.length, createdAt: new Date().toISOString() }); await saveDb();
       return json(res, 201, { media: { id, type, url: '/media/' + id } });
     }
     if (req.method === 'GET' && url.pathname.startsWith('/media/')) {
@@ -476,7 +524,7 @@ const server = http.createServer(async (req, res) => {
       const data = await readBody(req), media = db.media.find(m => m.id === clean(data.mediaId, 64) && m.ownerId === me.id);
       if (!media) return json(res, 400, { error: 'Photo ou vidéo introuvable.' });
       const story = { id: crypto.randomUUID(), userId: me.id, author: me.username, mediaId: media.id, createdAt: Date.now(), expiresAt: Date.now() + 86400000 };
-      db.stories = db.stories.filter(x => x.expiresAt > Date.now()); db.stories.unshift(story); saveDb();
+      db.stories = db.stories.filter(x => x.expiresAt > Date.now()); db.stories.unshift(story); await saveDb();
       return json(res, 201, { story: { author: story.author, media: { url: '/media/' + media.id, type: media.type }, expiresAt: story.expiresAt } });
     }
     if (req.method === 'GET' && url.pathname === '/api/stories') {
@@ -493,7 +541,7 @@ const server = http.createServer(async (req, res) => {
       const data=await readBody(req), content=clean(data.content,500);
       if (!content) return json(res,400,{error:'Écris un commentaire.'});
       const comment={id:crypto.randomUUID(),postId,userId:me.id,author:me.username,content,createdAt:new Date().toISOString()};
-      db.comments.push(comment); saveDb(); return json(res,201,{comment});
+      db.comments.push(comment); await saveDb(); return json(res,201,{comment});
     }
     if (req.method === 'GET' && url.pathname === '/api/posts') {
       const visible = db.posts.filter(p => {
@@ -510,7 +558,7 @@ const server = http.createServer(async (req, res) => {
       if (data.mediaId && !media) return json(res, 400, { error: 'Média introuvable ou non autorisé.' });
       const lat=Number(data.lat),lon=Number(data.lon);const geo=Number.isFinite(lat)&&Math.abs(lat)<=90&&Number.isFinite(lon)&&Math.abs(lon)<=180?{lat,lon}:{};db.posts.unshift({ id: crypto.randomUUID(), userId: me.id, author: me.username, content, mediaId: media ? media.id : null, ...geo, createdAt: new Date().toISOString() });
       if (db.posts.length > 500) db.posts.length = 500;
-      saveDb();
+      await saveDb();
       return json(res, 201, { posts: db.posts.filter(p => { const owner = db.users.find(u => u.id === p.userId); return owner && (!owner.private || owner.id === me.id || isFriend(me.id, owner.id)); }).slice(0,100).map(p => { const m=db.media.find(x=>x.id===p.mediaId); return {id:p.id,author:p.author,content:p.content,createdAt:p.createdAt,media:m?{url:'/media/'+m.id,type:m.type}:null,comments:db.comments.filter(c=>c.postId===p.id).map(c=>({author:c.author,content:c.content,createdAt:c.createdAt}))}; }) });
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Méthode non autorisée.' });
@@ -530,4 +578,20 @@ const server = http.createServer(async (req, res) => {
     if (!error.status) console.error(error);
   }
 });
-server.listen(PORT, '0.0.0.0', () => console.log('SB13 prêt sur le port ' + PORT));
+initializeDatabase().then(() => {
+  server.listen(PORT, '0.0.0.0', () => console.log('SB13 prêt sur le port ' + PORT));
+}).catch(error => {
+  console.error('Initialisation de la base de données impossible:', error.message);
+  process.exit(1);
+});
+
+async function shutdown(signal) {
+  console.log('Arrêt SB13 (' + signal + ')');
+  server.close(async () => {
+    if (pool) await pool.end();
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

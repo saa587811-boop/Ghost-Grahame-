@@ -2,6 +2,12 @@ name: Build SB13 APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "android/**"
+      - "index.html"
+      - "NOTICE.md"
+      - ".github/workflows/android-apk.yml"
   push:
     paths:
       - "android/**"

@@ -43,9 +43,9 @@ jobs:
       - name: Sync existing Android project
         run: npx cap sync android
       - name: Restore stable Android signing key
-        if: ${{ secrets.ANDROID_SIGNING_KEY != '' }}
         env:
           ANDROID_SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+        if: ${{ env.ANDROID_SIGNING_KEY != '' }}
         run: |
           echo "$ANDROID_SIGNING_KEY" | base64 --decode > "$GITHUB_WORKSPACE/android/app/sb13-upload.keystore"
       - name: Build installable debug APK

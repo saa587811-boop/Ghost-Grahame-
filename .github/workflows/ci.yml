@@ -2,7 +2,7 @@ name: SB13 checks
 
 on:
   push:
-    branches: [main, sb13-v1-improvements]
+    branches: [main, sb13-v1-improvements, feature/sb13-unified-red-flame]
   pull_request:
     branches: [main]
 

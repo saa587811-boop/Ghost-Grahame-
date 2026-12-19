@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "GhostGram",
+  "name": "GhostGram V12",
   "short_name": "GhostGram",
-  "description": "SB13 — ton réseau social pour partager, découvrir et rester connecté au monde.",
+  "description": "GhostGram V12 — ton réseau social pour partager, découvrir et rester connecté.",
   "lang": "fr-FR",
   "start_url": "/",
   "scope": "/",
@@ -16,7 +16,7 @@
   ],
   "icons": [
     {
-      "src": "/icons/sb13.svg?v=2",
+      "src": "/icons/sb13.svg?v=12",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

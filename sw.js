@@ -1,16 +1,18 @@
 'use strict';
-const CACHE='sb13-shell-v16-logo';
+const CACHE='sb13-shell-v18-unified';
 const SHELL=[
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/icons/sb13.svg?v=2',
+  '/icons/sb13.svg?v=3',
   '/v3.css?v=3',
   '/v3.js?v=3',
   '/v4.css?v=6',
   '/v4.js?v=5',
   '/v12.css?v=16',
-  '/v2027.css?v=1'
+  '/v2027.css?v=2',
+  '/security-shield.js?v=2',
+  '/sb13-suite.js?v=2'
 ];
 self.addEventListener('install',event=>{
   event.waitUntil(

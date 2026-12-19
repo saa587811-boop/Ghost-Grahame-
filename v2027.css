@@ -99,3 +99,13 @@ footer .owner{color:#ff747e}
 .sb13-menu-foot{margin:14px 0 0;color:#9e9092;font-size:11px;text-align:center}
 @media(max-width:680px){.sb13-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sb13-menu-tile{padding:11px 9px;gap:8px}.sb13-menu-icon{width:35px;height:35px;flex-basis:35px;font-size:19px}.sb13-menu-tile strong{font-size:12px}.sb13-menu-tile small{font-size:9px}}
 @media(max-width:360px){.sb13-menu-grid{grid-template-columns:1fr}.sb13-menu-tile{padding:12px}}
+
+/* SB13 — accents de flammes rouges, sans gêner les commandes */
+.sb13-menu{position:relative;isolation:isolate;overflow:hidden}
+.sb13-menu::after{content:"";position:absolute;z-index:-1;left:0;right:0;bottom:0;height:34px;opacity:.22;pointer-events:none;background:linear-gradient(0deg,#ff1600 0%,#ff6a00 22%,transparent 100%);clip-path:polygon(0 100%,0 58%,5% 76%,10% 12%,15% 80%,21% 35%,27% 88%,34% 18%,40% 82%,47% 42%,53% 91%,60% 10%,66% 80%,73% 31%,79% 87%,86% 20%,92% 78%,97% 42%,100% 72%,100% 100%);animation:sb13-fire-flicker 3.8s ease-in-out infinite alternate}
+.sb13-menu-tile{position:relative;overflow:hidden}
+.sb13-menu-tile::after{content:"";position:absolute;left:0;right:0;bottom:0;height:15px;pointer-events:none;opacity:.13;background:linear-gradient(0deg,#ff1600,#ff9b32,transparent);clip-path:polygon(0 100%,0 58%,12% 18%,22% 100%,34% 30%,47% 100%,58% 10%,72% 100%,84% 25%,100% 100%)}
+.gg-v12-hero{box-shadow:0 24px 70px #0009,0 0 34px #ff202022,inset 0 -20px 34px #ff260014!important}
+.sb13-menu-tile:hover{box-shadow:0 0 18px #ff292933}
+@keyframes sb13-fire-flicker{from{opacity:.13;transform:translateY(2px)}to{opacity:.25;transform:translateY(-1px)}}
+@media(prefers-reduced-motion:reduce){.sb13-menu::after{animation:none}}

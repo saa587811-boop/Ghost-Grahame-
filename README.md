@@ -107,3 +107,12 @@ Ces protections réduisent certains risques mais ne remplacent pas un audit de s
 - Les notifications sont automatiquement rechargées après la connexion.
 - Les liens vers le profil et les communautés redirigent vers la connexion lorsqu'une session est nécessaire.
 - Cache PWA renouvelé pour forcer le chargement des fichiers V4 actualisés.
+
+
+## Stockage PostgreSQL / Supabase
+
+Le serveur peut utiliser une base PostgreSQL Supabase pour conserver les comptes, profils, relations, publications, commentaires, stories et métadonnées des médias. Configurez la variable secrète `DATABASE_URL` dans Render avec la chaîne de connexion PostgreSQL de Supabase (idéalement le pooler en mode session). Le serveur crée automatiquement la table `sb13_app_state` et importe les données locales existantes si la table est vide. Sans `DATABASE_URL`, le mode fichier local reste disponible pour le développement et n'est pas durable sur un hébergement éphémère.
+
+**Important :** la clé `sb_publishable_...` et l'URL Supabase ne remplacent pas la chaîne de connexion PostgreSQL. Ne mettez jamais le mot de passe de base de données dans GitHub ni dans le code source.
+
+La persistance des fichiers photo/vidéo reste locale dans cette première étape ; elle devra être migrée séparément vers Supabase Storage avant de considérer les médias comme durables en production.

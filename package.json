@@ -1,8 +1,8 @@
 {
-  "name": "ghostgram",
+  "name": "sb13",
   "version": "1.0.0",
   "private": true,
-  "description": "GhostGram — réseau social",
+  "description": "SB13 — réseau social",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

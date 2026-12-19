@@ -61,8 +61,9 @@
         const card=create('article','sb13-suite-result');
         card.append(create('strong','',page.title.replace(/^File:/,'')));
         const license=info.extmetadata?.LicenseShortName?.value||'Licence non précisée';
-        const author=info.extmetadata?.Artist?.value||'Auteur non précisé';
-        card.append(create('p','small-note','Licence : '+license+' · Auteur : '+author.replace(/<[^>]*>/g,'').slice(0,160)));
+         const author=info.extmetadata?.Artist?.value||'Auteur non précisé';
+         const authorText=new DOMParser().parseFromString(String(author),'text/html').body.textContent||'';
+         card.append(create('p','small-note','Licence : '+license+' · Auteur : '+authorText.slice(0,160)));
         if(kind==='audio'){const player=create('audio');player.controls=true;player.preload='none';player.src=info.url;card.append(player);}
         else{const player=create('video');player.controls=true;player.preload='none';player.playsInline=true;player.src=info.url;card.append(player);}
         const link=create('a');link.href=page.fullurl||('https://commons.wikimedia.org/wiki/'+encodeURIComponent(page.title));link.target='_blank';link.rel='noopener noreferrer';link.textContent='Voir la fiche et les conditions de licence';card.append(link);results.append(card);
